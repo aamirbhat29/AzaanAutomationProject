@@ -3,6 +3,7 @@
 #include <WebServer.h>
 #include <DNSServer.h>
 #include "CredentialStore.h"
+#include "AzaanTimes.h"
 #include "config.h"
 #include "secrets.h"
 
@@ -110,6 +111,16 @@ static void handleRoot()
   }
   html += F("</div>");
 
+  // Ramadan mode
+  bool ramadan = isRamadanMode();
+  html += F("<h2>Ramadan mode</h2><div class='card'><b>Currently: ");
+  html += ramadan ? F("<span class='ok'>ON</span>") : F("OFF");
+  html += F("</b><br><small>When ON: Suhoor alarm before Fajr, and Iftar track at Maghrib followed by the Azaan. "
+            "When OFF: only the five Azaans.</small><br><br><form method='POST' action='/ramadan'>");
+  html += ramadan ? F("<input type='hidden' name='on' value='0'><button class='sec' type='submit'>Turn OFF</button>")
+                  : F("<input type='hidden' name='on' value='1'><button type='submit'>Turn ON</button>");
+  html += F("</form></div>");
+
   // API key
   html += F("<h2>Aladhan API key</h2><div class='card'><small>Currently using: ");
   html += hasCustomAladhanApiKey() ? F("key saved here") : F("built-in key");
@@ -174,6 +185,14 @@ static void handleApiKey()
   sendMessage(k.length() ? F("&#x2705; API key saved.") : F("&#x2705; Using the built-in API key."));
 }
 
+static void handleRamadan()
+{
+  lastPortalActivity = millis();
+  setRamadanMode(server.arg("on") == "1");
+  server.sendHeader("Location", "/");
+  server.send(303);
+}
+
 static void handleRestart()
 {
   sendMessage(F("&#x1F504; Restarting&hellip; The device will now connect to your WiFi. You can close this page."), false);
@@ -199,6 +218,13 @@ void startConfigPortal()
 
   Serial.println("=== Starting WiFi setup hotspot ===");
   WiFi.mode(WIFI_AP_STA); // keep the normal WiFi connection running alongside the hotspot
+  if (WiFi.status() != WL_CONNECTED)
+  {
+    // Home WiFi is down: stop reconnect attempts while the hotspot is open. They make the
+    // radio hop channels, which drops the phone connected to the hotspot.
+    WiFi.setAutoReconnect(false);
+    WiFi.disconnect();
+  }
   WiFi.softAP(PORTAL_AP_NAME, PORTAL_AP_PASSWORD);
   delay(100);
 
@@ -208,6 +234,7 @@ void startConfigPortal()
   server.on("/save", HTTP_POST, handleSave);
   server.on("/delete", HTTP_POST, handleDelete);
   server.on("/apikey", HTTP_POST, handleApiKey);
+  server.on("/ramadan", HTTP_POST, handleRamadan);
   server.on("/restart", HTTP_POST, handleRestart);
   server.onNotFound(handleNotFound);
   server.begin();
@@ -226,6 +253,7 @@ static void stopConfigPortal()
   dnsServer.stop();
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true); // maintainWiFiConnection() rescans and reconnects
   portalActive = false;
 }
 

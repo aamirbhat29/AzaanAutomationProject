@@ -24,6 +24,7 @@ void setup()
   delay(1000);
 
   initializeRTC();
+  loadRamadanMode();
   beginLEDManager();
   initializeDHT();
 

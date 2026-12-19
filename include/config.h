@@ -27,7 +27,18 @@
 #define CONFIG_BUTTON_PIN 0                             // BOOT button on most ESP32 dev boards
 #define CONFIG_BUTTON_HOLD_MS 3000                      // hold this long to open the hotspot
 
+// ---------- Network timeouts ----------
+#define HTTP_TIMEOUT_MS 5000          // connect / read timeout for the prayer-time API
+#define HTTP_HANDSHAKE_TIMEOUT_SEC 10 // TLS handshake timeout (library default is 120 s)
+
+// ---------- Azaan ----------
+#define AZAAN_CATCHUP_MINUTES 2 // if a prayer minute was missed (busy/restart), still play up to 2 min late
+
+// ---------- LCD ----------
+#define LCD_PRAYER_ROTATE_MS 3000 // bottom row: show each upcoming prayer for 3 s
+
 // ---------- Ramadan ----------
+#define RAMADAN_MODE_DEFAULT false // Suhoor alarm + Iftar track; toggle from the Azaan-Setup hotspot page
 #define SUHOOR_MINUTES_BEFORE_FAJR 50
 #define MAGHRIB_AZAAN_MINUTES_AFTER_IFTAR 1
 

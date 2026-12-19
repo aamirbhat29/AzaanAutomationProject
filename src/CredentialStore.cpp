@@ -1,6 +1,7 @@
 #include "CredentialStore.h"
 #include <Preferences.h>
 #include "secrets.h"
+#include "config.h"
 
 static const char *NVS_NAMESPACE = "azaan";
 
@@ -117,5 +118,22 @@ void setAladhanApiKey(const String &k)
   {
     prefs.remove("apikey");
   }
+  prefs.end();
+}
+
+bool getSavedRamadanMode()
+{
+  Preferences prefs;
+  prefs.begin(NVS_NAMESPACE, false);
+  bool on = prefs.isKey("ramadan") ? prefs.getBool("ramadan", RAMADAN_MODE_DEFAULT) : RAMADAN_MODE_DEFAULT;
+  prefs.end();
+  return on;
+}
+
+void saveRamadanMode(bool on)
+{
+  Preferences prefs;
+  prefs.begin(NVS_NAMESPACE, false);
+  prefs.putBool("ramadan", on);
   prefs.end();
 }

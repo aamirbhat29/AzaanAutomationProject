@@ -5,29 +5,25 @@
 #include <ArduinoJson.h>
 #include "DFPlayerManager.h"
 #include "TimeManager.h"
-#include "config.h"
+#include "PrayerLogic.h"
 #include "CredentialStore.h"
+#include "config.h"
+
+const char *const PRAYER_NAMES[NUM_PRAYERS] = {"Fajr", "Dhuhr", "Asar", "Magrib", "Isha"};
 
 // Defaults used until the first successful fetch.
-String fajrTime = "05:48";
-String otherPrayerTimes[4] = {"12:45", "16:30", "18:00", "20:31"};
-String nextDayFajrTime = "";
-bool nextDayFajrValid = false;
+String todayTimes[NUM_PRAYERS] = {"05:48", "12:45", "16:30", "18:00", "20:31"};
+String tomorrowTimes[NUM_PRAYERS] = {"", "", "", "", ""};
+bool tomorrowValid = false;
 
 // Fetch state
 static String todayFetchedFor = "";    // YYYY-MM-DD for which today's times were fetched
-static String tomorrowFetchedFor = ""; // YYYY-MM-DD (of *today*) for which tomorrow's Fajr was fetched
+static String tomorrowFetchedFor = ""; // YYYY-MM-DD (of *today*) for which tomorrow's times were fetched
 static unsigned long lastFetchAttempt = 0;
 
-// Helper: add minutes to "HH:MM", wrapping around midnight
-static String addMinutesToTime(const String &timeStr, int minutesToAdd)
-{
-  int total = timeStr.substring(0, 2).toInt() * 60 + timeStr.substring(3, 5).toInt() + minutesToAdd;
-  total = ((total % 1440) + 1440) % 1440;
-  char buf[6];
-  snprintf(buf, sizeof(buf), "%02d:%02d", total / 60, total % 60);
-  return String(buf);
-}
+static bool ramadanMode = false; // cached copy of the saved setting
+
+// ---------- Fetching ----------
 
 static String buildAladhanUrl(const String &dateDDMMYYYY)
 {
@@ -42,11 +38,11 @@ static String buildAladhanUrl(const String &dateDDMMYYYY)
          "&calendarMethod=UAQ";
 }
 
-// Aladhan sometimes appends a zone, e.g. "05:48 (IST)" - keep just "HH:MM".
+// Aladhan sometimes appends a zone, e.g. "05:48 (IST)" - keep just a valid "HH:MM".
 static bool extractTime(JsonVariantConst v, String &out)
 {
   const char *s = v.as<const char *>();
-  if (s == nullptr || strlen(s) < 5 || s[2] != ':')
+  if (timeToMinutes(s) < 0)
   {
     return false;
   }
@@ -55,7 +51,7 @@ static bool extractTime(JsonVariantConst v, String &out)
 }
 
 // GET timings for one date. Fills times[0..4] = Fajr, Dhuhr, Asr, Maghrib, Isha.
-static bool fetchTimings(const String &dateDDMMYYYY, String times[5])
+static bool fetchTimings(const String &dateDDMMYYYY, String times[NUM_PRAYERS])
 {
   if (WiFi.status() != WL_CONNECTED)
   {
@@ -69,8 +65,10 @@ static bool fetchTimings(const String &dateDDMMYYYY, String times[5])
   // Certificate is not verified (no root CA stored); acceptable for public prayer-time data.
   WiFiClientSecure client;
   client.setInsecure();
+  client.setHandshakeTimeout(HTTP_HANDSHAKE_TIMEOUT_SEC); // default is 120 s, which could block past a prayer minute
   HTTPClient http;
-  http.setTimeout(5000);
+  http.setConnectTimeout(HTTP_TIMEOUT_MS);
+  http.setTimeout(HTTP_TIMEOUT_MS);
   http.begin(client, url);
   int code = http.GET();
   if (code != 200)
@@ -95,9 +93,9 @@ static bool fetchTimings(const String &dateDDMMYYYY, String times[5])
   }
 
   JsonObjectConst t = doc["data"]["timings"];
-  const char *keys[5] = {"Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"};
-  String parsed[5];
-  for (int i = 0; i < 5; i++)
+  const char *keys[NUM_PRAYERS] = {"Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"};
+  String parsed[NUM_PRAYERS];
+  for (int i = 0; i < NUM_PRAYERS; i++)
   {
     if (!extractTime(t[keys[i]], parsed[i]))
     {
@@ -105,7 +103,7 @@ static bool fetchTimings(const String &dateDDMMYYYY, String times[5])
       return false;
     }
   }
-  for (int i = 0; i < 5; i++)
+  for (int i = 0; i < NUM_PRAYERS; i++)
   {
     times[i] = parsed[i];
   }
@@ -114,13 +112,13 @@ static bool fetchTimings(const String &dateDDMMYYYY, String times[5])
 
 void printPrayerTimes()
 {
-  Serial.println("Prayer times:");
-  Serial.println("  Fajr:    " + fajrTime);
-  Serial.println("  Dhuhr:   " + otherPrayerTimes[0]);
-  Serial.println("  Asr:     " + otherPrayerTimes[1]);
-  Serial.println("  Maghrib: " + otherPrayerTimes[2]);
-  Serial.println("  Isha:    " + otherPrayerTimes[3]);
-  Serial.println("  Tomorrow Fajr: " + (nextDayFajrValid ? nextDayFajrTime : String("(not fetched)")));
+  Serial.println("Prayer times (today / tomorrow):");
+  for (int i = 0; i < NUM_PRAYERS; i++)
+  {
+    Serial.printf("  %-7s %s / %s\n", PRAYER_NAMES[i], todayTimes[i].c_str(),
+                  tomorrowValid ? tomorrowTimes[i].c_str() : "(not fetched)");
+  }
+  Serial.printf("  Ramadan mode: %s\n", ramadanMode ? "ON (Suhoor + Iftar)" : "OFF");
 }
 
 bool fetchPrayerTimes()
@@ -134,22 +132,13 @@ bool fetchPrayerTimes()
     return false;
   }
 
-  // New day: tomorrow's Fajr from yesterday is no longer "tomorrow".
-  if (tomorrowFetchedFor != today)
-  {
-    nextDayFajrValid = false;
-  }
-
   if (todayFetchedFor != today)
   {
-    String times[5];
+    String times[NUM_PRAYERS];
     if (fetchTimings(getDateForApi(0), times))
     {
-      fajrTime = times[0];
-      for (int i = 0; i < 4; i++)
-      {
-        otherPrayerTimes[i] = times[i + 1];
-      }
+      for (int i = 0; i < NUM_PRAYERS; i++)
+        todayTimes[i] = times[i];
       todayFetchedFor = today;
       Serial.println("✓ Today's prayer times updated");
     }
@@ -157,13 +146,14 @@ bool fetchPrayerTimes()
 
   if (tomorrowFetchedFor != today)
   {
-    String times[5];
+    String times[NUM_PRAYERS];
     if (fetchTimings(getDateForApi(1), times))
     {
-      nextDayFajrTime = times[0];
-      nextDayFajrValid = true;
+      for (int i = 0; i < NUM_PRAYERS; i++)
+        tomorrowTimes[i] = times[i];
+      tomorrowValid = true;
       tomorrowFetchedFor = today;
-      Serial.println("✓ Tomorrow's Fajr: " + nextDayFajrTime);
+      Serial.println("✓ Tomorrow's prayer times updated");
     }
   }
 
@@ -179,13 +169,14 @@ void handlePrayerTimesRefresh()
     return;
   }
 
-  // Day rolled over: yesterday's "tomorrow Fajr" is today's Fajr. Use it until the
-  // daily refresh so the Suhoor alarm and Fajr Azaan use the correct day's time.
-  if (nextDayFajrValid && tomorrowFetchedFor != today)
+  // Day rolled over: yesterday's "tomorrow" is today. Use those times until the
+  // daily refresh so alarms, Azaans and the LCD use the correct day's times.
+  if (tomorrowValid && tomorrowFetchedFor != "" && tomorrowFetchedFor != today)
   {
-    fajrTime = nextDayFajrTime;
-    nextDayFajrValid = false;
-    Serial.println("New day: using fetched Fajr " + fajrTime + " until daily refresh");
+    for (int i = 0; i < NUM_PRAYERS; i++)
+      todayTimes[i] = tomorrowTimes[i];
+    tomorrowValid = false;
+    Serial.println("New day: switched to the times fetched yesterday for today");
   }
 
   bool upToDate = (todayFetchedFor == today) && (tomorrowFetchedFor == today);
@@ -212,24 +203,69 @@ void handlePrayerTimesRefresh()
   fetchPrayerTimes();
 }
 
+// ---------- LCD rotation ----------
+
+void getUpcomingPrayers(UpcomingPrayer out[NUM_PRAYERS])
+{
+  struct tm t;
+  int nowMin = getLocalDateTime(t) ? t.tm_hour * 60 + t.tm_min : 0;
+
+  int todayMin[NUM_PRAYERS];
+  for (int i = 0; i < NUM_PRAYERS; i++)
+    todayMin[i] = timeToMinutes(todayTimes[i].c_str());
+
+  int idx[NUM_PRAYERS];
+  bool isTomorrow[NUM_PRAYERS];
+  buildUpcoming(todayMin, nowMin, idx, isTomorrow);
+
+  for (int k = 0; k < NUM_PRAYERS; k++)
+  {
+    int i = idx[k];
+    out[k].name = PRAYER_NAMES[i];
+    out[k].tomorrow = isTomorrow[k];
+    // If tomorrow's times aren't known, today's are a close approximation (±1-2 min).
+    out[k].time = (isTomorrow[k] && tomorrowValid) ? tomorrowTimes[i] : todayTimes[i];
+  }
+}
+
+// ---------- Ramadan mode ----------
+
+void loadRamadanMode()
+{
+  ramadanMode = getSavedRamadanMode();
+}
+
+bool isRamadanMode()
+{
+  return ramadanMode;
+}
+
+void setRamadanMode(bool on)
+{
+  ramadanMode = on;
+  saveRamadanMode(on);
+  Serial.printf("Ramadan mode %s\n", on ? "ON" : "OFF");
+}
+
 // ---------- Azaan triggering ----------
 
-struct AzaanEvent
+enum EventId
 {
-  const char *name;
-  int track;
+  EV_SUHOOR,
+  EV_FAJR,
+  EV_DHUHR,
+  EV_ASR,
+  EV_IFTAR,
+  EV_MAGHRIB,
+  EV_ISHA,
+  NUM_EVENTS
 };
 
-static const AzaanEvent EVENTS[] = {
-    {"SUHOOR ALARM", TRACK_SUHOOR},
-    {"FAJR AZAAN", TRACK_FAJR},
-    {"DHUHR AZAAN", TRACK_DHUHR},
-    {"ASR AZAAN", TRACK_ASR},
-    {"MAGHRIB - IFTAR", TRACK_IFTAR},
-    {"MAGHRIB AZAAN", TRACK_MAGHRIB},
-    {"ISHA AZAAN", TRACK_ISHA},
-};
-static const int NUM_EVENTS = sizeof(EVENTS) / sizeof(EVENTS[0]);
+static const char *const EVENT_NAMES[NUM_EVENTS] = {
+    "SUHOOR ALARM", "FAJR AZAAN", "DHUHR AZAAN", "ASR AZAAN", "MAGHRIB - IFTAR", "MAGHRIB AZAAN", "ISHA AZAAN"};
+static const int EVENT_TRACKS[NUM_EVENTS] = {
+    TRACK_SUHOOR, TRACK_FAJR, TRACK_DHUHR, TRACK_ASR, TRACK_IFTAR, TRACK_MAGHRIB, TRACK_ISHA};
+
 static String lastPlayedDate[NUM_EVENTS]; // date each event last played, so it plays once per day
 
 void checkAndTriggerAzaan()
@@ -239,30 +275,50 @@ void checkAndTriggerAzaan()
   {
     return; // no reliable clock - never play at a wrong time
   }
-
-  char nowBuf[6];
-  snprintf(nowBuf, sizeof(nowBuf), "%02d:%02d", t.tm_hour, t.tm_min);
-  String now(nowBuf);
+  int nowMin = t.tm_hour * 60 + t.tm_min;
   String today = getCurrentDate();
 
-  String eventTimes[NUM_EVENTS] = {
-      addMinutesToTime(fajrTime, -SUHOOR_MINUTES_BEFORE_FAJR),
-      fajrTime,
-      otherPrayerTimes[0],
-      otherPrayerTimes[1],
-      otherPrayerTimes[2],
-      addMinutesToTime(otherPrayerTimes[2], MAGHRIB_AZAAN_MINUTES_AFTER_IFTAR),
-      otherPrayerTimes[3],
-  };
+  int fajr = timeToMinutes(todayTimes[0].c_str());
+  int maghrib = timeToMinutes(todayTimes[3].c_str());
+
+  int eventMin[NUM_EVENTS];
+  eventMin[EV_SUHOOR] = fajr < 0 ? -1 : addMinutesWrap(fajr, -SUHOOR_MINUTES_BEFORE_FAJR);
+  eventMin[EV_FAJR] = fajr;
+  eventMin[EV_DHUHR] = timeToMinutes(todayTimes[1].c_str());
+  eventMin[EV_ASR] = timeToMinutes(todayTimes[2].c_str());
+  eventMin[EV_IFTAR] = maghrib;
+  // Ramadan: Iftar track at Maghrib, Azaan a minute later. Otherwise Azaan right at Maghrib.
+  eventMin[EV_MAGHRIB] = (maghrib < 0) ? -1 : (ramadanMode ? addMinutesWrap(maghrib, MAGHRIB_AZAAN_MINUTES_AFTER_IFTAR) : maghrib);
+  eventMin[EV_ISHA] = timeToMinutes(todayTimes[4].c_str());
+
+  bool enabled[NUM_EVENTS];
+  bool played[NUM_EVENTS];
+  for (int i = 0; i < NUM_EVENTS; i++)
+  {
+    enabled[i] = true;
+    played[i] = (lastPlayedDate[i] == today);
+  }
+  enabled[EV_SUHOOR] = ramadanMode;
+  enabled[EV_IFTAR] = ramadanMode;
+
+  bool markPlayed[NUM_EVENTS];
+  int ev = selectEventToPlay(eventMin, enabled, played, NUM_EVENTS, nowMin, AZAAN_CATCHUP_MINUTES, markPlayed);
+  if (ev < 0)
+  {
+    return;
+  }
 
   for (int i = 0; i < NUM_EVENTS; i++)
   {
-    if (now == eventTimes[i] && lastPlayedDate[i] != today)
+    if (markPlayed[i])
     {
       lastPlayedDate[i] = today;
-      Serial.printf("=== TIME FOR %s ===\n", EVENTS[i].name);
-      playAzaan(EVENTS[i].track);
-      return; // one event per check
+      if (i != ev)
+        Serial.printf("Skipping %s (superseded by %s)\n", EVENT_NAMES[i], EVENT_NAMES[ev]);
     }
   }
+
+  int late = nowMin - eventMin[ev];
+  Serial.printf("=== TIME FOR %s ===%s\n", EVENT_NAMES[ev], late > 0 ? " (catching up)" : "");
+  playAzaan(EVENT_TRACKS[ev]);
 }

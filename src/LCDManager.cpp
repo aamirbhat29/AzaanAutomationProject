@@ -9,11 +9,24 @@
 
 LiquidCrystal_I2C lcd(0x27, 16, 2);
 
+// Custom character: crescent moon, marks tomorrow's prayer times
+static const uint8_t MOON_CHAR = 1;
+static uint8_t moonGlyph[8] = {
+    0b00111,
+    0b01110,
+    0b11100,
+    0b11100,
+    0b11100,
+    0b01110,
+    0b00111,
+    0b00000,
+};
+
 // Display state tracking
 unsigned long lastRow1Update = 0;
 unsigned long lastRow2Update = 0;
 int row1Phase = 0; // 0 = time, 1 = DHT
-int row2Phase = 0; // 0-3 = prayer rotation
+int row2Phase = 0; // index into the upcoming-prayers rotation
 
 // Latest DHT values (dhtValid = false until a good reading / after sensor failure)
 float currentTemp = 0.0;
@@ -25,6 +38,7 @@ void initializeLCD()
   Wire.begin(21, 22);
   lcd.begin(16, 2);
   lcd.backlight();
+  lcd.createChar(MOON_CHAR, moonGlyph);
   lcd.clear();
 }
 
@@ -118,120 +132,61 @@ void updateRow1(String currentTime)
   }
 }
 
-// Update Row 2 (Prayer rotation)
+// Update Row 2: rotate through the next 5 prayers (continuing into tomorrow).
+// Today's prayers are marked with an arrow, tomorrow's with a moon icon.
 void updateRow2()
 {
   unsigned long currentMillis = millis();
-  String currentTime = getCurrentTime();
-  String currentTimeWithoutSeconds = currentTime.substring(0, 5);
-
-  // Switch phase every 5 seconds
-  if (currentMillis - lastRow2Update >= 5000)
+  if (currentMillis - lastRow2Update < LCD_PRAYER_ROTATE_MS)
   {
-    lastRow2Update = currentMillis;
-    row2Phase = (row2Phase + 1) % 4;
+    return;
+  }
+  lastRow2Update = currentMillis;
 
-    lcd.setCursor(0, 1);
-    lcd.print("                "); // Clear row
-    lcd.setCursor(0, 1);
+  String text;
+  uint8_t marker;
 
+  if (isConfigPortalActive())
+  {
     // Setup hotspot open: show its name instead of prayers
-    if (isConfigPortalActive())
+    marker = ' ';
+    text = String("AP:") + PORTAL_AP_NAME;
+  }
+  else
+  {
+    UpcomingPrayer upcoming[NUM_PRAYERS];
+    getUpcomingPrayers(upcoming);
+
+    // Restart the rotation at the next prayer whenever the next prayer changes
+    static String lastFirst = "";
+    String first = String(upcoming[0].name) + (upcoming[0].tomorrow ? "+" : "");
+    if (first != lastFirst)
     {
-      lcd.print("AP:");
-      lcd.print(PORTAL_AP_NAME);
-      return;
+      lastFirst = first;
+      row2Phase = 0;
     }
 
-    // Determine which prayers to show based on current time
-    String prayers[4];
-    String prayerTimes[4];
-    int prayerCount = 0;
+    const UpcomingPrayer &p = upcoming[row2Phase];
+    row2Phase = (row2Phase + 1) % NUM_PRAYERS;
 
-    // Build list of remaining prayers
-    if (currentTimeWithoutSeconds < fajrTime)
+    marker = p.tomorrow ? MOON_CHAR : 126; // 126 = arrow in the LCD's font
+    text = String(p.name) + " " + convertTo12Hour(p.time);
+    if (text.length() > 14) // e.g. "Magrib 12:05 PM" -> drop the space before AM/PM
     {
-      // Before Fajr - show all 5 prayers
-      prayers[0] = "Fajr";
-      prayerTimes[0] = convertTo12Hour(fajrTime);
-      prayers[1] = "Dhuhr";
-      prayerTimes[1] = convertTo12Hour(otherPrayerTimes[0]);
-      prayers[2] = "Asar";
-      prayerTimes[2] = convertTo12Hour(otherPrayerTimes[1]);
-      prayers[3] = "Magrib";
-      prayerTimes[3] = convertTo12Hour(otherPrayerTimes[2]);
-      prayerCount = 4;
-    }
-    else if (currentTimeWithoutSeconds < otherPrayerTimes[0])
-    {
-      // After Fajr, before Dhuhr
-      prayers[0] = "Dhuhr";
-      prayerTimes[0] = convertTo12Hour(otherPrayerTimes[0]);
-      prayers[1] = "Asar";
-      prayerTimes[1] = convertTo12Hour(otherPrayerTimes[1]);
-      prayers[2] = "Magrib";
-      prayerTimes[2] = convertTo12Hour(otherPrayerTimes[2]);
-      prayers[3] = "Isha";
-      prayerTimes[3] = convertTo12Hour(otherPrayerTimes[3]);
-      prayerCount = 4;
-    }
-    else if (currentTimeWithoutSeconds < otherPrayerTimes[1])
-    {
-      // After Dhuhr, before Asar
-      prayers[0] = "Asar";
-      prayerTimes[0] = convertTo12Hour(otherPrayerTimes[1]);
-      prayers[1] = "Magrib";
-      prayerTimes[1] = convertTo12Hour(otherPrayerTimes[2]);
-      prayers[2] = "Isha";
-      prayerTimes[2] = convertTo12Hour(otherPrayerTimes[3]);
-      prayerCount = 3;
-      row2Phase = row2Phase % 3; // Only 3 prayers left
-    }
-    else if (currentTimeWithoutSeconds < otherPrayerTimes[2])
-    {
-      // After Asar, before Magrib
-      prayers[0] = "Magrib";
-      prayerTimes[0] = convertTo12Hour(otherPrayerTimes[2]);
-      prayers[1] = "Isha";
-      prayerTimes[1] = convertTo12Hour(otherPrayerTimes[3]);
-      prayerCount = 2;
-      row2Phase = row2Phase % 2; // Only 2 prayers left
-    }
-    else if (currentTimeWithoutSeconds < otherPrayerTimes[3])
-    {
-      // After Magrib, before Isha
-      prayers[0] = "Isha";
-      prayerTimes[0] = convertTo12Hour(otherPrayerTimes[3]);
-      prayerCount = 1;
-      row2Phase = 0; // Only 1 prayer left
-    }
-    else
-    {
-      // After Isha - show tomorrow's Fajr with arrow
-      if (nextDayFajrValid)
-      {
-        lcd.print((char)126); // Arrow
-        lcd.print(" Tmrw Fajr ");
-        lcd.print(convertTo12Hour(nextDayFajrTime));
-      }
-      else
-      {
-        lcd.print((char)126);
-        lcd.print(" Tmrw Fajr Err");
-      }
-      return; // Don't rotate
-    }
-
-    // Display the current prayer in rotation with arrow symbol
-    if (prayerCount > 0 && row2Phase < prayerCount)
-    {
-      lcd.print((char)126); // Arrow symbol: →
-      lcd.print(" ");
-      lcd.print(prayers[row2Phase]);
-      lcd.print(" ");
-      lcd.print(prayerTimes[row2Phase]);
+      text.replace(" AM", "AM");
+      text.replace(" PM", "PM");
     }
   }
+
+  // Overwrite the whole row (no clear) to avoid flicker
+  String line = " " + text;
+  while (line.length() < 15)
+  {
+    line += ' ';
+  }
+  lcd.setCursor(0, 1);
+  lcd.write(marker);
+  lcd.print(line.substring(0, 15));
 }
 
 // Main display function (called from loop)

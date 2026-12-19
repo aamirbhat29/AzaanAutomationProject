@@ -22,4 +22,7 @@ String getAladhanApiKey();               // saved key if set, else secrets.h def
 void setAladhanApiKey(const String &key); // empty string = go back to secrets.h default
 bool hasCustomAladhanApiKey();
 
+bool getSavedRamadanMode();       // saved value, else RAMADAN_MODE_DEFAULT
+void saveRamadanMode(bool on);
+
 #endif
