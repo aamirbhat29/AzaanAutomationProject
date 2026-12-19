@@ -12,7 +12,7 @@ static String key(const char *prefix, int i)
 int loadStoredNetworks(StoredNetwork out[MAX_STORED_NETWORKS])
 {
   Preferences prefs;
-  prefs.begin(NVS_NAMESPACE, true);
+  prefs.begin(NVS_NAMESPACE, false); // read-write so the namespace is created on first use (avoids NOT_FOUND log)
   int count = constrain(prefs.getInt("n", 0), 0, MAX_STORED_NETWORKS);
   for (int i = 0; i < count; i++)
   {
@@ -90,8 +90,8 @@ void removeStoredNetwork(int index)
 String getAladhanApiKey()
 {
   Preferences prefs;
-  prefs.begin(NVS_NAMESPACE, true);
-  String k = prefs.getString("apikey", "");
+  prefs.begin(NVS_NAMESPACE, false); // read-write so the namespace is created on first use (avoids NOT_FOUND log)
+  String k = prefs.isKey("apikey") ? prefs.getString("apikey", "") : String("");
   prefs.end();
   return k.length() > 0 ? k : String(ALADHAN_API_KEY);
 }
@@ -99,8 +99,8 @@ String getAladhanApiKey()
 bool hasCustomAladhanApiKey()
 {
   Preferences prefs;
-  prefs.begin(NVS_NAMESPACE, true);
-  bool has = prefs.getString("apikey", "").length() > 0;
+  prefs.begin(NVS_NAMESPACE, false); // read-write so the namespace is created on first use (avoids NOT_FOUND log)
+  bool has = prefs.isKey("apikey") && prefs.getString("apikey", "").length() > 0;
   prefs.end();
   return has;
 }

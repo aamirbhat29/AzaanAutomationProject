@@ -1,6 +1,7 @@
 #include "AzaanTimes.h"
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
 #include "DFPlayerManager.h"
 #include "TimeManager.h"
@@ -65,9 +66,12 @@ static bool fetchTimings(const String &dateDDMMYYYY, String times[5])
   String url = buildAladhanUrl(dateDDMMYYYY);
   Serial.println("Fetching prayer times for " + dateDDMMYYYY);
 
+  // Certificate is not verified (no root CA stored); acceptable for public prayer-time data.
+  WiFiClientSecure client;
+  client.setInsecure();
   HTTPClient http;
   http.setTimeout(5000);
-  http.begin(url);
+  http.begin(client, url);
   int code = http.GET();
   if (code != 200)
   {
