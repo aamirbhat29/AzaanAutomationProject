@@ -39,6 +39,18 @@ static int setupWiFiNetworks()
   return count;
 }
 
+// Diagnostic: list visible 2.4 GHz networks with signal strength (ESP32 cannot see 5 GHz).
+static void logVisibleNetworks()
+{
+  int n = WiFi.scanNetworks();
+  Serial.printf("Visible networks (2.4 GHz only): %d\n", n < 0 ? 0 : n);
+  for (int i = 0; i < n && i < 15; i++)
+  {
+    Serial.printf("  %4d dBm  ch%-2d  %s\n", WiFi.RSSI(i), WiFi.channel(i), WiFi.SSID(i).c_str());
+  }
+  WiFi.scanDelete();
+}
+
 bool setupWiFi()
 {
   Serial.println("=== WiFi Multi-Network Setup ===");
@@ -54,6 +66,7 @@ bool setupWiFi()
   }
 
   Serial.println("Scanning for available networks...");
+  logVisibleNetworks();
   Serial.println("Will connect to strongest signal...");
 
   const int maxAttempts = 3;
