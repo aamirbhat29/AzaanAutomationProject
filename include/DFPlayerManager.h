@@ -11,6 +11,9 @@
 
 void setupDFPlayer();
 void playAzaan(int trackNumber);
+void stopPlayback();
+int getVolumeLevel();         // 0-30
+void setVolumeLevel(int vol); // applies immediately and saves it
 
 extern HardwareSerial FPSerial;
 extern DFRobotDFPlayerMini myDFPlayer;

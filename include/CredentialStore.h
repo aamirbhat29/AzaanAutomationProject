@@ -25,4 +25,10 @@ bool hasCustomAladhanApiKey();
 bool getSavedRamadanMode();       // saved value, else RAMADAN_MODE_DEFAULT
 void saveRamadanMode(bool on);
 
+int getSavedVolume();            // 0-30, saved value else DFPLAYER_VOLUME
+void saveVolume(int volume);
+
+int incrementQuickRestartCount(); // returns new count
+void clearQuickRestartCount();
+
 #endif

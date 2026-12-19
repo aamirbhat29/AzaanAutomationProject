@@ -1,10 +1,12 @@
 #include "DFPlayerManager.h"
 #include "config.h"
+#include "CredentialStore.h"
 
 HardwareSerial FPSerial(1); // UART1
 DFRobotDFPlayerMini myDFPlayer;
 
 static bool dfPlayerReady = false;
+static int volumeLevel = DFPLAYER_VOLUME;
 
 // Pulse ADKEY1 low, as the hardware expects after starting a track.
 static void simulateButtonPress()
@@ -28,8 +30,28 @@ void playAzaan(int trackNumber)
   simulateButtonPress();
 }
 
+void stopPlayback()
+{
+  Serial.println("Stopping playback");
+  myDFPlayer.stop();
+}
+
+int getVolumeLevel()
+{
+  return volumeLevel;
+}
+
+void setVolumeLevel(int vol)
+{
+  volumeLevel = constrain(vol, 0, 30);
+  saveVolume(volumeLevel);
+  myDFPlayer.volume(volumeLevel);
+  Serial.printf("Volume set to %d/30\n", volumeLevel);
+}
+
 void setupDFPlayer()
 {
+  volumeLevel = getSavedVolume();
   FPSerial.begin(9600, SERIAL_8N1, RX_PIN, TX_PIN);
   Serial.println("Initializing DFPlayer Mini...");
 
@@ -39,8 +61,8 @@ void setupDFPlayer()
     if (myDFPlayer.begin(FPSerial))
     {
       dfPlayerReady = true;
-      Serial.println("DFPlayer Mini detected.");
-      myDFPlayer.volume(DFPLAYER_VOLUME);
+      Serial.printf("DFPlayer Mini detected. Volume %d/30\n", volumeLevel);
+      myDFPlayer.volume(volumeLevel);
       myDFPlayer.EQ(DFPLAYER_EQ_NORMAL);
       return;
     }

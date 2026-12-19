@@ -14,7 +14,7 @@ and upcoming prayers on a 16x2 LCD.
 - If a prayer minute is missed (busy network, restart), it still plays up to 2 minutes late
 - Works offline from the RTC; retries WiFi, NTP and prayer-time fetches automatically
 - Connects to the strongest of several saved WiFi networks
-- **"Azaan-Setup" hotspot** to change WiFi networks or the API key from your phone, with no re-flashing
+- **Settings page** on your phone (at `http://azaan.local`, or via the "Azaan-Setup" hotspot): volume, Ramadan mode, WiFi networks, API key, with no re-flashing
 
 ## Hardware & wiring
 
@@ -56,22 +56,36 @@ The DFPlayer plays tracks by their order on the SD card, so name them `0001.mp3`
    pio device monitor   # 115200 baud
    ```
 
-## Changing WiFi from your phone (setup hotspot)
+## Settings page (from your phone)
 
-The hotspot opens **automatically** if the device can't join any WiFi at boot. You can
-also open it **any time**: once the device is running, hold the **BOOT** button on the
-ESP32 for 3 seconds. Don't hold it while plugging in, because that puts the board into flashing mode.
+One settings page controls **volume** (with a test button), **Ramadan mode**, **WiFi networks**
+and the **Aladhan API key**. There are two ways to reach it.
 
+### 1. On your home WiFi: `http://azaan.local`
+Your phone must be on the **same WiFi network as the device**.
+1. Open `http://azaan.local` in the phone's browser. If that doesn't load (some Android
+   phones), use the IP address the LCD shows for 3 seconds at startup, e.g. `http://192.168.1.8`.
+2. Log in with username `admin` and the hotspot password (`PORTAL_AP_PASSWORD` in `secrets.h`).
+
+Volume and Ramadan mode take effect immediately; no restart needed.
+
+### 2. Through the "Azaan-Setup" hotspot (when WiFi isn't working)
+The hotspot opens:
+- **automatically** if the device can't join any WiFi at startup, e.g. after you change your router password;
+- **on demand**: press the **reset** button 3 times in a row, each time while the LCD is
+  still showing startup messages. On the 2nd press the LCD shows `Again for setup`,
+  and on the 3rd it shows `Opening setup...`.
+- or by holding the ESP32's **BOOT** button for 3 s (only if the case is open).
+
+Then:
 1. The LCD bottom row shows `AP:Azaan-Setup`.
-2. On your phone, join WiFi **Azaan-Setup**. The password is `PORTAL_AP_PASSWORD` in `secrets.h`.
-3. The setup page should open by itself. If it doesn't, open `http://192.168.4.1` in a browser.
-4. Tap your network, type its password and tap **Save network**. You can save up to 5.
-5. Tap **Finish & restart**. The device reboots and connects.
+2. On your phone, join WiFi **Azaan-Setup** using the hotspot password.
+3. The settings page opens by itself. If it doesn't, open `http://192.168.4.1`. No login is needed here.
+4. To change WiFi: tap your network, type its password, tap **Save network**, then **Finish & restart**.
 
-Prayers keep playing while the hotspot is open. It closes itself after 10 minutes of no use.
-Networks saved this way stay on the device across reboots and re-flashing, and are used
-alongside the built-in ones from `secrets.h`. The page can also remove saved networks,
-turn **Ramadan mode** on or off, and change the Aladhan API key.
+Prayers keep playing while the hotspot is open, and it closes itself after 10 minutes of
+no use. Settings are saved on the device and survive restarts and re-flashing. Saved WiFi
+networks are used alongside the built-in ones from `secrets.h`.
 
 ## How it works
 
@@ -99,8 +113,8 @@ pio test -e native
 | `src/DFPlayerManager.cpp` | Audio playback |
 | `src/LCDManager.cpp` | 16x2 display layout and rotation |
 | `src/WiFiManager.cpp` | Multi-network WiFi with non-blocking reconnect |
-| `src/ConfigPortal.cpp` | "Azaan-Setup" hotspot and setup page |
-| `src/CredentialStore.cpp` | WiFi networks / API key saved in flash (NVS) |
+| `src/ConfigPortal.cpp` | Settings page (azaan.local + "Azaan-Setup" hotspot), triple-reset detection |
+| `src/CredentialStore.cpp` | Settings saved in flash (NVS): WiFi, API key, Ramadan, volume |
 | `src/DHT11Sensor.cpp` | Temperature/humidity |
 | `src/LEDManager.cpp` | Status LEDs |
 | `include/PrayerLogic.h` | Pure scheduling logic (unit-tested) |

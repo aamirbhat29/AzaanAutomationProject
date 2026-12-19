@@ -137,3 +137,41 @@ void saveRamadanMode(bool on)
   prefs.putBool("ramadan", on);
   prefs.end();
 }
+
+int getSavedVolume()
+{
+  Preferences prefs;
+  prefs.begin(NVS_NAMESPACE, false);
+  int v = prefs.isKey("volume") ? prefs.getInt("volume", DFPLAYER_VOLUME) : DFPLAYER_VOLUME;
+  prefs.end();
+  return constrain(v, 0, 30);
+}
+
+void saveVolume(int volume)
+{
+  Preferences prefs;
+  prefs.begin(NVS_NAMESPACE, false);
+  prefs.putInt("volume", constrain(volume, 0, 30));
+  prefs.end();
+}
+
+int incrementQuickRestartCount()
+{
+  Preferences prefs;
+  prefs.begin(NVS_NAMESPACE, false);
+  int count = (prefs.isKey("qrst") ? prefs.getInt("qrst", 0) : 0) + 1;
+  prefs.putInt("qrst", count);
+  prefs.end();
+  return count;
+}
+
+void clearQuickRestartCount()
+{
+  Preferences prefs;
+  prefs.begin(NVS_NAMESPACE, false);
+  if (prefs.isKey("qrst"))
+  {
+    prefs.remove("qrst");
+  }
+  prefs.end();
+}

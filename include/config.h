@@ -26,6 +26,12 @@
 #define CONFIG_PORTAL_TIMEOUT_MS (10UL * 60UL * 1000UL) // close after 10 min without activity
 #define CONFIG_BUTTON_PIN 0                             // BOOT button on most ESP32 dev boards
 #define CONFIG_BUTTON_HOLD_MS 3000                      // hold this long to open the hotspot
+#define QUICK_RESTARTS_FOR_HOTSPOT 3                    // press reset this many times in a row (during startup) to open the hotspot
+#define QUICK_RESTART_WINDOW_MS 10000                   // a boot counts as "quick" if reset again before running this long
+
+// ---------- Settings page on the home WiFi ----------
+#define MDNS_HOSTNAME "azaan"   // http://azaan.local
+#define SETTINGS_USERNAME "admin" // login for azaan.local; password = PORTAL_AP_PASSWORD (secrets.h)
 
 // ---------- Network timeouts ----------
 #define HTTP_TIMEOUT_MS 5000          // connect / read timeout for the prayer-time API
@@ -43,7 +49,7 @@
 #define MAGHRIB_AZAAN_MINUTES_AFTER_IFTAR 1
 
 // ---------- Audio (DFPlayer track numbers on the SD card) ----------
-#define DFPLAYER_VOLUME 30 // 0-30
+#define DFPLAYER_VOLUME 30 // default 0-30; change from the settings page
 #define TRACK_FAJR 1
 #define TRACK_DHUHR 2
 #define TRACK_ASR 3

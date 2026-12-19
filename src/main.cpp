@@ -19,8 +19,22 @@ void setup()
   Serial.begin(115200);
   Serial.println("\n\n=== ESP32 Azaan System Starting ===");
 
+  // Count quick restarts first, before anything slow (see ConfigPortal.h)
+  int quickRestarts = registerBootForQuickRestart();
+  bool openHotspot = quickRestarts >= QUICK_RESTARTS_FOR_HOTSPOT;
+
   initializeLCD();
   displayMessage("Welcome...");
+  if (openHotspot)
+  {
+    lcd.setCursor(0, 1);
+    lcd.print("Opening setup...");
+  }
+  else if (quickRestarts == QUICK_RESTARTS_FOR_HOTSPOT - 1)
+  {
+    lcd.setCursor(0, 1);
+    lcd.print("Again for setup"); // hint: one more quick reset opens the hotspot (16-char LCD)
+  }
   delay(1000);
 
   initializeRTC();
@@ -30,16 +44,26 @@ void setup()
 
   // Connect to Wi-Fi
   displayMessage("WiFi...");
-  if (setupWiFi())
+  bool wifiOk = setupWiFi();
+  startSettingsServer(); // http://azaan.local on the home WiFi
+
+  if (wifiOk)
   {
+    // Show WiFi name and the settings page address (for phones that don't support .local)
     displayMessage("WiFi: " + WiFi.SSID());
-    delay(3000); // Show WiFi name for 3 seconds
+    lcd.setCursor(0, 1);
+    lcd.print(WiFi.localIP().toString());
+    delay(3000);
   }
-  else
+
+  if (!wifiOk || openHotspot)
   {
     // Open the setup hotspot so WiFi can be fixed from a phone. Prayers keep working meanwhile.
-    displayMessage("WiFi Failed");
-    delay(2000);
+    if (!wifiOk)
+    {
+      displayMessage("WiFi Failed");
+      delay(2000);
+    }
     startConfigPortal();
     lcd.clear();
     lcd.setCursor(0, 0);
