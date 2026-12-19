@@ -2,54 +2,36 @@
 #include <WiFi.h>
 #include <WiFiMulti.h>
 #include "LEDManager.h"
+#include "config.h"
+#include "secrets.h" // WiFi credentials (local, gitignored) - see secrets.example.h
 
-// Create WiFiMulti instance
 WiFiMulti wifiMulti;
+static unsigned long lastReconnectAttempt = 0;
 
-// Add your WiFi networks here - it will auto-connect to the strongest one
-// Format: wifiMulti.addAP("SSID", "PASSWORD");
-void setupWiFiNetworks()
+static void setupWiFiNetworks()
 {
-  // Home Network 1
-  wifiMulti.addAP("Airtel_aami_8816", "air66539");
-
-  // Home Network 2 (add your second WiFi here)
-  wifiMulti.addAP("JIO-Aamir", "jio@2912");
-
-  // Office/Mosque WiFi (optional)
-  // wifiMulti.addAP("MosqueWiFi", "password3");
-
-  // Friend's house (optional)
-  // wifiMulti.addAP("FriendWiFi", "password4");
-
-  // Mobile hotspot backup (optional)
-  // wifiMulti.addAP("YourPhone", "hotspotpass");
+  for (const WiFiCredential &net : WIFI_NETWORKS)
+  {
+    wifiMulti.addAP(net.ssid, net.password);
+  }
 }
-
-bool wifiConnecting = false;
 
 void setupWiFi()
 {
   Serial.println("=== WiFi Multi-Network Setup ===");
 
-  // Add all your networks
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
   setupWiFiNetworks();
 
   Serial.println("Scanning for available networks...");
   Serial.println("Will connect to strongest signal...");
 
-  unsigned long startAttemptTime = millis();
-  int attempts = 0;
   const int maxAttempts = 3;
-
-  while (attempts < maxAttempts)
+  for (int attempt = 1; attempt <= maxAttempts; attempt++)
   {
-    Serial.print("Connection attempt ");
-    Serial.print(attempts + 1);
-    Serial.print("/");
-    Serial.println(maxAttempts);
+    Serial.printf("Connection attempt %d/%d\n", attempt, maxAttempts);
 
-    // Try to connect (timeout 10 seconds)
     if (wifiMulti.run(10000) == WL_CONNECTED)
     {
       Serial.println("\n✓ WiFi Connected!");
@@ -57,36 +39,51 @@ void setupWiFi()
       Serial.println(WiFi.SSID());
       Serial.print("IP Address: ");
       Serial.println(WiFi.localIP());
-      Serial.print("Signal Strength: ");
-      Serial.print(WiFi.RSSI());
-      Serial.println(" dBm");
+      Serial.printf("Signal Strength: %d dBm\n", WiFi.RSSI());
 
       setWiFiStatus(true);
       return;
     }
 
     Serial.println("Failed, retrying...");
-    blinkLED(wifiPin, 500);
-    attempts++;
     delay(2000);
   }
 
   Serial.println("\n✗ Failed to connect to any WiFi network");
   Serial.println("Continuing in offline mode...");
   setWiFiStatus(false);
+  lastReconnectAttempt = millis();
 }
 
-// Call this in loop to maintain connection
+// Call from loop(). Cheap when connected; while offline it relies on the ESP32's
+// auto-reconnect and only does a (blocking) network rescan every WIFI_RETRY_INTERVAL_MS,
+// so the LCD and prayer checks keep running during an outage.
 void maintainWiFiConnection()
 {
-  // Check connection every loop
-  if (wifiMulti.run() != WL_CONNECTED)
+  static bool wasConnected = true;
+
+  if (WiFi.status() == WL_CONNECTED)
   {
-    Serial.println("WiFi disconnected, reconnecting...");
-    blinkLED(wifiPin, 500);
-  }
-  else
-  {
+    if (!wasConnected)
+    {
+      Serial.print("✓ WiFi reconnected to ");
+      Serial.println(WiFi.SSID());
+    }
+    wasConnected = true;
     setWiFiStatus(true);
+    return;
+  }
+
+  if (wasConnected)
+  {
+    Serial.println("WiFi disconnected, will keep retrying...");
+    wasConnected = false;
+  }
+
+  if (millis() - lastReconnectAttempt >= WIFI_RETRY_INTERVAL_MS)
+  {
+    lastReconnectAttempt = millis();
+    Serial.println("Rescanning WiFi networks...");
+    wifiMulti.run(5000);
   }
 }

@@ -1,103 +1,124 @@
 #include "TimeManager.h"
-#include <TimeLib.h>
 #include <WiFi.h>
-#include <HTTPClient.h>
-#include <Arduino.h>
 #include "RCTManager.h"
+#include "config.h"
 
-// Global variables
-bool timeSynced = false;              // Global flag to track if time was successfully synchronized
-unsigned long lastRetryTime = 0;      // Last retry timestamp
-const unsigned long retryInterval = 600000; // 10 minutes in milliseconds
-unsigned long lastSyncTime = 0;             // Timestamp of the last synchronization
-const unsigned long syncInterval = 86400000; // 24 hours in milliseconds
+bool timeSynced = false;
+static unsigned long lastSyncAttempt = 0;
 
-const char* ntpServer = "pool.ntp.org"; 
-const char* ntpServers[] = {"time.nist.gov", "pool.ntp.org", "time.google.com"};
-const int numNTPServers = 3;
-const long gmtOffset_sec = 19800;      // GMT+5:30 (India Standard Time)
-const int daylightOffset_sec = 0;     // No daylight saving in India
+static const char *ntpServers[] = {"time.nist.gov", "pool.ntp.org", "time.google.com"};
+static const int numNTPServers = sizeof(ntpServers) / sizeof(ntpServers[0]);
 
-// Sync time with multiple servers
-void syncTimeWithMultipleServers() {
-    if (WiFi.status() != WL_CONNECTED) {
-        Serial.println("WiFi not connected. Falling back to RTC time.");
-        updateRTC();  // Fallback to RTC time if Wi-Fi is not connected
-        return;
-    }
-
-    for (int i = 0; i < numNTPServers; i++) {
-        Serial.print("Trying to sync time with NTP server: ");
-        Serial.println(ntpServers[i]);
-
-        configTime(gmtOffset_sec, daylightOffset_sec, ntpServers[i]);
-        unsigned long syncStartTime = millis();
-        while (millis() - syncStartTime < 5000) { // Try for 5 seconds
-            struct tm timeinfo;
-            if (getLocalTime(&timeinfo)) {
-                Serial.println("Time synchronized successfully!");
-                Serial.printf("Time: %02d:%02d:%02d\n", timeinfo.tm_hour, timeinfo.tm_min, timeinfo.tm_sec);
-
-                // Update the RTC with the synchronized time
-                rtc.adjust(DateTime(timeinfo.tm_year + 1900, timeinfo.tm_mon + 1, timeinfo.tm_mday,
-                                    timeinfo.tm_hour, timeinfo.tm_min, timeinfo.tm_sec));
-
-                timeSynced = true;
-                lastSyncTime = millis(); // Update the last sync timestamp
-                return;  // Exit function on successful synchronization
-            }
-        }
-    }
-
-    // If all NTP attempts fail
-    Serial.println("Unable to sync time after multiple attempts. Falling back to RTC time.");
-    updateRTC();
+static void logRTCFallback()
+{
+  DateTime now = getCurrentRTC();
+  Serial.printf("Using RTC time as fallback: %02d:%02d:%02d\n", now.hour(), now.minute(), now.second());
 }
 
-// Update RTC fallback
-void updateRTC() {
-    // Fetch and display the current RTC time
-    DateTime now = rtc.now();
-    Serial.println("Using RTC time as fallback:");
-    Serial.printf("Time: %02d:%02d:%02d\n", now.hour(), now.minute(), now.second());
-}
+void syncTimeWithMultipleServers()
+{
+  lastSyncAttempt = millis();
 
-// Get the current time (with RTC fallback if necessary)
-String getCurrentTime() {
-    if (!timeSynced) {
-        // Get time from RTC if NTP sync fails or is unavailable
-        DateTime now = getCurrentRTC();  // Assuming this function fetches the time from your RTC
-        char rtcTimeStr[9];
-        sprintf(rtcTimeStr, "%02d:%02d:%02d", now.hour(), now.minute(), now.second());
-        return String(rtcTimeStr);
-    }
+  if (WiFi.status() != WL_CONNECTED)
+  {
+    Serial.println("WiFi not connected. Falling back to RTC time.");
+    logRTCFallback();
+    return;
+  }
 
+  for (int i = 0; i < numNTPServers; i++)
+  {
+    Serial.print("Trying to sync time with NTP server: ");
+    Serial.println(ntpServers[i]);
+
+    configTime(GMT_OFFSET_SEC, DAYLIGHT_OFFSET_SEC, ntpServers[i]);
     struct tm timeinfo;
-    unsigned long startTime = millis();
-    while (!getLocalTime(&timeinfo) && millis() - startTime < 5000) {
-        delay(100);  // Retry every 100ms for up to 5 seconds
-    }
+    if (getLocalTime(&timeinfo, 5000)) // wait up to 5s
+    {
+      Serial.printf("Time synchronized: %02d:%02d:%02d\n", timeinfo.tm_hour, timeinfo.tm_min, timeinfo.tm_sec);
 
-    if (!getLocalTime(&timeinfo)) {
-        // If getLocalTime fails, use RTC as fallback
-        DateTime now = getCurrentRTC();  // Fetch time from RTC
-        char rtcTimeStr[9];
-        sprintf(rtcTimeStr, "%02d:%02d:%02d", now.hour(), now.minute(), now.second());
-        return String(rtcTimeStr);
+      if (isRTCAvailable())
+      {
+        rtc.adjust(DateTime(timeinfo.tm_year + 1900, timeinfo.tm_mon + 1, timeinfo.tm_mday,
+                            timeinfo.tm_hour, timeinfo.tm_min, timeinfo.tm_sec));
+      }
+      timeSynced = true;
+      return;
     }
+  }
 
-    // Format the time string (e.g., "05:30:00")
-    char timeStr[9];  // Format: HH:MM:SS
-    strftime(timeStr, sizeof(timeStr), "%H:%M:%S", &timeinfo);
-    return String(timeStr);
+  Serial.println("Unable to sync time with any NTP server. Falling back to RTC time.");
+  logRTCFallback();
 }
 
-// Call this in loop() to handle periodic synchronization
-void handleTimeSync() {
-  // Check if it's time to sync with NTP servers
-  if (millis() - lastSyncTime > syncInterval) {
+void handleTimeSync()
+{
+  // Retry often until the first sync succeeds, then resync once a day.
+  unsigned long interval = timeSynced ? NTP_RESYNC_INTERVAL_MS : NTP_RETRY_INTERVAL_MS;
+  if (millis() - lastSyncAttempt >= interval && WiFi.status() == WL_CONNECTED)
+  {
     Serial.println("Attempting to sync time with NTP servers...");
     syncTimeWithMultipleServers();
-    lastSyncTime = millis();  // Update the last sync time
   }
+}
+
+bool getLocalDateTime(struct tm &out)
+{
+  if (timeSynced && getLocalTime(&out, 100))
+  {
+    return true;
+  }
+
+  if (isRTCAvailable())
+  {
+    DateTime now = rtc.now();
+    memset(&out, 0, sizeof(out));
+    out.tm_year = now.year() - 1900;
+    out.tm_mon = now.month() - 1;
+    out.tm_mday = now.day();
+    out.tm_hour = now.hour();
+    out.tm_min = now.minute();
+    out.tm_sec = now.second();
+    return true;
+  }
+
+  return false;
+}
+
+String getCurrentTime()
+{
+  struct tm t;
+  if (!getLocalDateTime(t))
+  {
+    return "00:00:00";
+  }
+  char buf[40]; // sized for worst-case int formatting (silences -Wformat-truncation)
+  snprintf(buf, sizeof(buf), "%02d:%02d:%02d", t.tm_hour, t.tm_min, t.tm_sec);
+  return String(buf);
+}
+
+String getCurrentDate()
+{
+  struct tm t;
+  if (!getLocalDateTime(t))
+  {
+    return "";
+  }
+  char buf[40]; // sized for worst-case int formatting (silences -Wformat-truncation)
+  snprintf(buf, sizeof(buf), "%04d-%02d-%02d", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday);
+  return String(buf);
+}
+
+String getDateForApi(int dayOffset)
+{
+  struct tm t;
+  if (!getLocalDateTime(t))
+  {
+    return "";
+  }
+  // Noon avoids any edge effects when adding whole days.
+  DateTime d = DateTime(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, 12, 0, 0) + TimeSpan(dayOffset, 0, 0, 0);
+  char buf[40]; // sized for worst-case int formatting (silences -Wformat-truncation)
+  snprintf(buf, sizeof(buf), "%02d-%02d-%04d", d.day(), d.month(), d.year());
+  return String(buf);
 }

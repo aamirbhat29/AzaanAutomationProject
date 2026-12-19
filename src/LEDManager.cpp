@@ -12,8 +12,6 @@ const int esp32Pin = 13;       // GPIO13 for ESP32 LED
 unsigned long previousMillis = 0;  // Timer for blinking
 bool ledState = LOW;               // LED state
 
-extern bool wifiConnecting; // Reference to the flag in WiFiManager
-
 // Initialize the LED pins (called in setup())
 void beginLEDManager() {
     pinMode(wifiPin, OUTPUT);

@@ -4,15 +4,11 @@
 #include <Wire.h>
 #include <RTClib.h>
 
-// Initialize RTC object (e.g., DS3231)
+// DS3231 RTC on its own I2C bus (SDA=22, SCL=21)
 extern RTC_DS3231 rtc;
 
-void initializeRTC();           // Function to initialize RTC
-void setRTC();                  // Function to set RTC time
-void updateRTC();               // Function to update RTC time (if you have this function)
-DateTime getCurrentRTC();       // Function to get the current time from RTC
-void syncTimeWithNTP();         // Function to sync time with NTP if Wi-Fi is available
-DateTime initializeAndGetRTC(); // Initialize and get RTC time
-bool isRTCAvailable();          // Check if RTC module is connected
+void initializeRTC();     // Initialize RTC
+DateTime getCurrentRTC(); // Current RTC time (2000-01-01 if RTC missing)
+bool isRTCAvailable();    // True if the RTC module was detected
 
 #endif

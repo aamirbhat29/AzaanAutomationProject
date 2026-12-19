@@ -1,0 +1,38 @@
+// config.h - all user-tunable settings in one place (no secrets here).
+#ifndef CONFIG_H
+#define CONFIG_H
+
+// ---------- Prayer time calculation (Aladhan API) ----------
+#define PRAYER_LOCATION "Srinagar%2C%20India" // URL-encoded address
+#define PRAYER_TIMEZONE "Asia/Kolkata"
+#define PRAYER_METHOD 3 // Muslim World League
+#define PRAYER_SCHOOL 1 // 1 = Hanafi Asr
+// Per-prayer minute adjustments: Imsak,Fajr,Sunrise,Dhuhr,Asr,Maghrib,Sunset,Isha,Midnight
+#define PRAYER_TUNE "4%2C0%2C0%2C0%2C0%2C0%2C0%2C4%2C-6"
+
+// ---------- Clock ----------
+#define GMT_OFFSET_SEC 19800 // GMT+5:30 (IST)
+#define DAYLIGHT_OFFSET_SEC 0
+
+// ---------- Schedule ----------
+#define DAILY_REFRESH_TIME "02:00"                     // fetch new prayer times after this time each day
+#define FETCH_RETRY_INTERVAL_MS (5UL * 60UL * 1000UL)  // retry failed fetch every 5 min
+#define NTP_RETRY_INTERVAL_MS (10UL * 60UL * 1000UL)   // retry NTP every 10 min until synced
+#define NTP_RESYNC_INTERVAL_MS (24UL * 60UL * 60UL * 1000UL) // resync NTP daily once synced
+#define WIFI_RETRY_INTERVAL_MS (60UL * 1000UL)         // rescan WiFi networks every 60s while offline
+
+// ---------- Ramadan ----------
+#define SUHOOR_MINUTES_BEFORE_FAJR 50
+#define MAGHRIB_AZAAN_MINUTES_AFTER_IFTAR 1
+
+// ---------- Audio (DFPlayer track numbers on the SD card) ----------
+#define DFPLAYER_VOLUME 30 // 0-30
+#define TRACK_FAJR 1
+#define TRACK_DHUHR 2
+#define TRACK_ASR 3
+#define TRACK_IFTAR 4
+#define TRACK_MAGHRIB 5
+#define TRACK_ISHA 6
+#define TRACK_SUHOOR 7
+
+#endif // CONFIG_H

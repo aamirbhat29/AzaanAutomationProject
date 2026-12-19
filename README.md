@@ -1,0 +1,79 @@
+# Azaan Automation (ESP32)
+
+ESP32 firmware that plays the Azaan automatically at each prayer time. It fetches
+daily prayer times from the [Aladhan API](https://aladhan.com/prayer-times-api),
+keeps time with NTP (DS3231 RTC as backup), and shows the time, temperature/humidity
+and upcoming prayers on a 16x2 LCD.
+
+## Features
+
+- Daily prayer times for a configurable location (default: Srinagar, method 3, Hanafi Asr)
+- Plays each Azaan once per day on a DFPlayer Mini
+- Ramadan: Suhoor alarm 50 min before Fajr; separate Iftar track at Maghrib, Maghrib Azaan 1 min later
+- Works offline from the RTC; retries WiFi, NTP and prayer-time fetches automatically
+- Connects to the strongest of several saved WiFi networks
+
+## Hardware & wiring
+
+| Part | ESP32 pins |
+|---|---|
+| 16x2 I2C LCD (addr `0x27`) | SDA 21, SCL 22 (I2C bus 0) |
+| DS3231 RTC | SDA 22, SCL 21 (I2C bus 1, pins intentionally swapped) |
+| DFPlayer Mini | ESP32 RX 16 ← DFPlayer TX, ESP32 TX 17 → DFPlayer RX, ADKEY1 → GPIO 25 |
+| DHT11 | Data → GPIO 26 |
+| Status LEDs | WiFi 14, DFPlayer 5, DHT 2, RTC 12, ESP32 13 |
+
+## SD card tracks (DFPlayer)
+
+The DFPlayer plays tracks by their order on the SD card, so name them `0001.mp3`…`0007.mp3` and copy them onto a freshly formatted card in that order.
+
+| Track | Plays at |
+|---|---|
+| `0001.mp3` | Fajr |
+| `0002.mp3` | Dhuhr |
+| `0003.mp3` | Asr |
+| `0004.mp3` | Maghrib (Iftar) |
+| `0005.mp3` | Maghrib Azaan (1 min after Iftar) |
+| `0006.mp3` | Isha |
+| `0007.mp3` | Suhoor alarm (50 min before Fajr) |
+
+## Setup
+
+1. Install [PlatformIO](https://platformio.org/) (VS Code extension or CLI).
+2. Create your secrets file and fill in your WiFi networks and Aladhan API key:
+   ```sh
+   cp include/secrets.example.h include/secrets.h
+   ```
+   `include/secrets.h` is gitignored. It is compiled into the firmware when you
+   build, so the device gets the credentials but they never go to GitHub.
+3. Adjust location, timezone, calculation method and timings in `include/config.h` if needed.
+4. Build and flash, then watch the serial log:
+   ```sh
+   pio run -t upload
+   pio device monitor   # 115200 baud
+   ```
+
+Changing WiFi networks or keys means editing `secrets.h` and re-flashing.
+
+## How it works
+
+- **Boot:** LCD → RTC → LEDs → DHT11 → WiFi → NTP sync (sets RTC) → DFPlayer → fetch today's and tomorrow's times.
+- **Loop:** LCD refresh every second, Azaan check every 10 s.
+- **Prayer times** refresh daily after 02:00. A failed fetch, including at boot, is retried every 5 minutes.
+- **Time:** NTP when synced (retried every 10 min until it works, then daily), otherwise RTC. If neither clock is available, nothing plays.
+
+## Project layout
+
+| File | Purpose |
+|---|---|
+| `src/main.cpp` | Boot sequence and main loop |
+| `src/AzaanTimes.cpp` | Aladhan fetch, daily refresh, Azaan scheduling |
+| `src/TimeManager.cpp` | NTP sync, RTC fallback, date/time helpers |
+| `src/RCTManager.cpp` | DS3231 RTC on second I2C bus |
+| `src/DFPlayerManager.cpp` | Audio playback |
+| `src/LCDManager.cpp` | 16x2 display layout and rotation |
+| `src/WiFiManager.cpp` | Multi-network WiFi with non-blocking reconnect |
+| `src/DHT11Sensor.cpp` | Temperature/humidity |
+| `src/LEDManager.cpp` | Status LEDs |
+| `include/config.h` | All tunable settings |
+| `include/secrets.h` | Your credentials (local only) |

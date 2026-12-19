@@ -3,7 +3,6 @@
 #include <Wire.h>
 #include "TimeManager.h"
 #include <Arduino.h>
-#include <RCTManager.h>
 #include "AzaanTimes.h"
 
 LiquidCrystal_I2C lcd(0x27, 16, 2);
@@ -14,9 +13,10 @@ unsigned long lastRow2Update = 0;
 int row1Phase = 0; // 0 = time, 1 = DHT
 int row2Phase = 0; // 0-3 = prayer rotation
 
-// Store DHT values globally
+// Latest DHT values (dhtValid = false until a good reading / after sensor failure)
 float currentTemp = 0.0;
 float currentHumidity = 0.0;
+bool dhtValid = false;
 
 void initializeLCD()
 {
@@ -33,17 +33,17 @@ void displayMessage(String message)
   lcd.print(message);
 }
 
-extern String currentPrayerName[];
-extern String prayerName;
-extern String currentPrayerTimeToDisplay;
-extern String fajrTime;
-extern String otherPrayerTimes[];
-
 // Update DHT values (called from main loop)
 void updateDHTValues(float temp, float hum)
 {
   currentTemp = temp;
   currentHumidity = hum;
+  dhtValid = true;
+}
+
+void clearDHTValues()
+{
+  dhtValid = false;
 }
 
 // Convert 24-hour to 12-hour format
@@ -99,6 +99,13 @@ void updateRow1(String currentTime)
     else
     {
       // Show DHT with 1 decimal and degree symbol
+      if (!dhtValid)
+      {
+        lcd.print("T:--.-");
+        lcd.print((char)223);
+        lcd.print("C H:--%");
+        return;
+      }
       lcd.print("T:");
       lcd.print(currentTemp, 1);
       lcd.print((char)223); // Degree symbol
@@ -191,8 +198,7 @@ void updateRow2()
     else
     {
       // After Isha - show tomorrow's Fajr with arrow
-      extern String nextDayFajrTime;
-      if (nextDayFajrTime != "" && nextDayFajrTime != "05:48")
+      if (nextDayFajrValid)
       {
         lcd.print((char)126); // Arrow
         lcd.print(" Tmrw Fajr ");

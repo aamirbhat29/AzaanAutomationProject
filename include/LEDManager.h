@@ -19,18 +19,6 @@ void setWiFiStatus(bool connected);
 // for exposing the Wifi Led functionality
 void handleWifiLEDState();
 
-// Control LED behavior for DFPlayer status
-void setDFPlayerStatus(bool playing);
-
-// Control LED behavior for DHT sensor status
-void setDHTStatus(bool healthy);
-
-// Control LED behavior for RTC status
-void setRTCStatus(bool running);
-
-// Control LED behavior for ESP32 status
-void setESP32Status(bool running);
-
 // Control blinking LED for connecting status
 void blinkLED(int pin, int interval);
 

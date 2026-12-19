@@ -1,57 +1,64 @@
 #include "DHT11Sensor.h"
 #include "LCDManager.h"
 
-extern LiquidCrystal_I2C lcd;
-extern void updateDHTValues(float temp, float hum);
-
 DHT dht(DHTPIN, DHTTYPE);
 
-bool dhtWorking = false;
+static const unsigned long READ_INTERVAL_MS = 5000;     // DHT11 needs >= 1-2s between reads
+static const unsigned long OFFLINE_RETRY_MS = 30000;    // retry interval after repeated failures
+static const int MAX_CONSECUTIVE_FAILURES = 3;
+
+static bool dhtWorking = false;
+static int consecutiveFailures = 0;
+static unsigned long lastReadTime = 0;
+
+static bool readOnce()
+{
+  float humidity = dht.readHumidity();
+  float temperature = dht.readTemperature();
+  if (isnan(humidity) || isnan(temperature))
+  {
+    return false;
+  }
+  updateDHTValues(temperature, humidity);
+  return true;
+}
 
 void initializeDHT()
 {
   dht.begin();
+  delay(1000); // DHT11 needs a moment after power-up
+  lastReadTime = millis();
 
-  float testRead = dht.readTemperature();
-  if (!isnan(testRead))
-  {
-    dhtWorking = true;
-    Serial.println("✓ DHT11 sensor detected and working");
-  }
-  else
-  {
-    dhtWorking = false;
-    Serial.println("⚠ DHT11 sensor not detected");
-  }
+  dhtWorking = readOnce();
+  Serial.println(dhtWorking ? "✓ DHT11 sensor detected and working"
+                            : "⚠ DHT11 sensor not responding - will keep retrying");
 }
 
 void displayDHT11Data()
 {
-  if (!dhtWorking)
+  unsigned long interval = dhtWorking ? READ_INTERVAL_MS : OFFLINE_RETRY_MS;
+  if (millis() - lastReadTime < interval)
   {
     return;
   }
+  lastReadTime = millis();
 
-  float humidity = dht.readHumidity();
-  float temperature = dht.readTemperature();
-
-  int attempts = 0;
-  while ((isnan(humidity) || isnan(temperature)) && attempts < 3)
+  if (readOnce())
   {
-    humidity = dht.readHumidity();
-    temperature = dht.readTemperature();
-    attempts++;
-    delay(500);
+    if (!dhtWorking)
+    {
+      Serial.println("✓ DHT11 sensor recovered");
+    }
+    dhtWorking = true;
+    consecutiveFailures = 0;
+    return;
   }
 
-  if (isnan(humidity) || isnan(temperature))
+  consecutiveFailures++;
+  if (dhtWorking && consecutiveFailures >= MAX_CONSECUTIVE_FAILURES)
   {
     dhtWorking = false;
-    return;
-  }
-  else
-  {
-    // Pass values to LCD manager for display
-    updateDHTValues(temperature, humidity);
+    clearDHTValues();
+    Serial.println("⚠ DHT11 sensor stopped responding - will keep retrying");
   }
 }
