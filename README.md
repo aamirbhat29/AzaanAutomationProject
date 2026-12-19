@@ -12,6 +12,7 @@ and upcoming prayers on a 16x2 LCD.
 - Ramadan: Suhoor alarm 50 min before Fajr; separate Iftar track at Maghrib, Maghrib Azaan 1 min later
 - Works offline from the RTC; retries WiFi, NTP and prayer-time fetches automatically
 - Connects to the strongest of several saved WiFi networks
+- **"Azaan-Setup" hotspot** to change WiFi networks or the API key from your phone, with no re-flashing
 
 ## Hardware & wiring
 
@@ -40,7 +41,7 @@ The DFPlayer plays tracks by their order on the SD card, so name them `0001.mp3`
 ## Setup
 
 1. Install [PlatformIO](https://platformio.org/) (VS Code extension or CLI).
-2. Create your secrets file and fill in your WiFi networks and Aladhan API key:
+2. Create your secrets file and fill in your WiFi networks, hotspot password and Aladhan API key:
    ```sh
    cp include/secrets.example.h include/secrets.h
    ```
@@ -53,7 +54,22 @@ The DFPlayer plays tracks by their order on the SD card, so name them `0001.mp3`
    pio device monitor   # 115200 baud
    ```
 
-Changing WiFi networks or keys means editing `secrets.h` and re-flashing.
+## Changing WiFi from your phone (setup hotspot)
+
+The hotspot opens **automatically** if the device can't join any WiFi at boot. You can
+also open it **any time**: once the device is running, hold the **BOOT** button on the
+ESP32 for 3 seconds. Don't hold it while plugging in, because that puts the board into flashing mode.
+
+1. The LCD bottom row shows `AP:Azaan-Setup`.
+2. On your phone, join WiFi **Azaan-Setup**. The password is `PORTAL_AP_PASSWORD` in `secrets.h`.
+3. The setup page should open by itself. If it doesn't, open `http://192.168.4.1` in a browser.
+4. Tap your network, type its password and tap **Save network**. You can save up to 5.
+5. Tap **Finish & restart**. The device reboots and connects.
+
+Prayers keep playing while the hotspot is open. It closes itself after 10 minutes of no use.
+Networks saved this way stay on the device across reboots and re-flashing, and are used
+alongside the built-in ones from `secrets.h`. The page can also remove saved networks and
+change the Aladhan API key.
 
 ## How it works
 
@@ -73,6 +89,8 @@ Changing WiFi networks or keys means editing `secrets.h` and re-flashing.
 | `src/DFPlayerManager.cpp` | Audio playback |
 | `src/LCDManager.cpp` | 16x2 display layout and rotation |
 | `src/WiFiManager.cpp` | Multi-network WiFi with non-blocking reconnect |
+| `src/ConfigPortal.cpp` | "Azaan-Setup" hotspot and setup page |
+| `src/CredentialStore.cpp` | WiFi networks / API key saved in flash (NVS) |
 | `src/DHT11Sensor.cpp` | Temperature/humidity |
 | `src/LEDManager.cpp` | Status LEDs |
 | `include/config.h` | All tunable settings |

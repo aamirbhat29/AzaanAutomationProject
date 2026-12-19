@@ -13,13 +13,17 @@ struct WiFiCredential
   const char *password;
 };
 
-// WiFi networks to try; the ESP32 joins whichever is strongest.
+// Built-in WiFi networks. Networks added later from the "Azaan-Setup" hotspot
+// are stored on the device and used as well. Use {"", ""} to have none built in.
 static const WiFiCredential WIFI_NETWORKS[] = {
     {"YourHomeWiFi", "your-password"},
     {"YourBackupWiFi", "your-password"},
 };
 
-// Aladhan API key (sent as x7xapikey).
+// Password for the "Azaan-Setup" hotspot (8+ characters).
+static const char PORTAL_AP_PASSWORD[] = "change-me-123";
+
+// Aladhan API key (sent as x7xapikey). Can also be changed from the hotspot.
 static const char ALADHAN_API_KEY[] = "your-aladhan-api-key";
 
 #endif // SECRETS_H

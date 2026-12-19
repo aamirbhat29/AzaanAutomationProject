@@ -21,6 +21,12 @@
 #define NTP_RESYNC_INTERVAL_MS (24UL * 60UL * 60UL * 1000UL) // resync NTP daily once synced
 #define WIFI_RETRY_INTERVAL_MS (60UL * 1000UL)         // rescan WiFi networks every 60s while offline
 
+// ---------- WiFi setup hotspot ----------
+#define PORTAL_AP_NAME "Azaan-Setup"                    // hotspot name (password is in secrets.h)
+#define CONFIG_PORTAL_TIMEOUT_MS (10UL * 60UL * 1000UL) // close after 10 min without activity
+#define CONFIG_BUTTON_PIN 0                             // BOOT button on most ESP32 dev boards
+#define CONFIG_BUTTON_HOLD_MS 3000                      // hold this long to open the hotspot
+
 // ---------- Ramadan ----------
 #define SUHOOR_MINUTES_BEFORE_FAJR 50
 #define MAGHRIB_AZAAN_MINUTES_AFTER_IFTAR 1

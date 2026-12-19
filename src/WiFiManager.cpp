@@ -3,26 +3,55 @@
 #include <WiFiMulti.h>
 #include "LEDManager.h"
 #include "config.h"
-#include "secrets.h" // WiFi credentials (local, gitignored) - see secrets.example.h
+#include "secrets.h" // built-in WiFi credentials (local, gitignored) - see secrets.example.h
+#include "CredentialStore.h"
+#include "ConfigPortal.h"
 
 WiFiMulti wifiMulti;
 static unsigned long lastReconnectAttempt = 0;
 
-static void setupWiFiNetworks()
+// Networks saved from the hotspot + built-in ones from secrets.h. Returns how many.
+static int setupWiFiNetworks()
 {
+  int count = 0;
+
+  StoredNetwork saved[MAX_STORED_NETWORKS];
+  int n = loadStoredNetworks(saved);
+  for (int i = 0; i < n; i++)
+  {
+    if (saved[i].ssid.length() > 0)
+    {
+      wifiMulti.addAP(saved[i].ssid.c_str(), saved[i].password.c_str());
+      Serial.println("  + " + saved[i].ssid + " (saved on device)");
+      count++;
+    }
+  }
+
   for (const WiFiCredential &net : WIFI_NETWORKS)
   {
-    wifiMulti.addAP(net.ssid, net.password);
+    if (strlen(net.ssid) > 0)
+    {
+      wifiMulti.addAP(net.ssid, net.password);
+      Serial.printf("  + %s (built-in)\n", net.ssid);
+      count++;
+    }
   }
+  return count;
 }
 
-void setupWiFi()
+bool setupWiFi()
 {
   Serial.println("=== WiFi Multi-Network Setup ===");
 
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
-  setupWiFiNetworks();
+  if (setupWiFiNetworks() == 0)
+  {
+    Serial.println("✗ No WiFi networks configured - use the Azaan-Setup hotspot to add one");
+    setWiFiStatus(false);
+    lastReconnectAttempt = millis();
+    return false;
+  }
 
   Serial.println("Scanning for available networks...");
   Serial.println("Will connect to strongest signal...");
@@ -42,7 +71,7 @@ void setupWiFi()
       Serial.printf("Signal Strength: %d dBm\n", WiFi.RSSI());
 
       setWiFiStatus(true);
-      return;
+      return true;
     }
 
     Serial.println("Failed, retrying...");
@@ -53,6 +82,7 @@ void setupWiFi()
   Serial.println("Continuing in offline mode...");
   setWiFiStatus(false);
   lastReconnectAttempt = millis();
+  return false;
 }
 
 // Call from loop(). Cheap when connected; while offline it relies on the ESP32's
@@ -80,7 +110,9 @@ void maintainWiFiConnection()
     wasConnected = false;
   }
 
-  if (millis() - lastReconnectAttempt >= WIFI_RETRY_INTERVAL_MS)
+  // Scanning would disrupt phones connected to the setup hotspot, so pause rescans
+  // while it is open (the ESP32's own auto-reconnect still runs).
+  if (!isConfigPortalActive() && millis() - lastReconnectAttempt >= WIFI_RETRY_INTERVAL_MS)
   {
     lastReconnectAttempt = millis();
     Serial.println("Rescanning WiFi networks...");

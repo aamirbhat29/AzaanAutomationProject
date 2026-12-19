@@ -4,6 +4,8 @@
 #include "TimeManager.h"
 #include <Arduino.h>
 #include "AzaanTimes.h"
+#include "ConfigPortal.h"
+#include "config.h"
 
 LiquidCrystal_I2C lcd(0x27, 16, 2);
 
@@ -132,6 +134,14 @@ void updateRow2()
     lcd.setCursor(0, 1);
     lcd.print("                "); // Clear row
     lcd.setCursor(0, 1);
+
+    // Setup hotspot open: show its name instead of prayers
+    if (isConfigPortalActive())
+    {
+      lcd.print("AP:");
+      lcd.print(PORTAL_AP_NAME);
+      return;
+    }
 
     // Determine which prayers to show based on current time
     String prayers[4];

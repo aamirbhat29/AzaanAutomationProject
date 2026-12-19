@@ -8,6 +8,8 @@
 #include "RCTManager.h"
 #include "DHT11Sensor.h"
 #include "LEDManager.h"
+#include "ConfigPortal.h"
+#include "config.h"
 
 unsigned long lastLCDUpdateTime = 0;
 unsigned long lastAzaanCheckTime = 0;
@@ -27,17 +29,23 @@ void setup()
 
   // Connect to Wi-Fi
   displayMessage("WiFi...");
-  setupWiFi();
-
-  if (WiFi.status() == WL_CONNECTED)
+  if (setupWiFi())
   {
     displayMessage("WiFi: " + WiFi.SSID());
     delay(3000); // Show WiFi name for 3 seconds
   }
   else
   {
+    // Open the setup hotspot so WiFi can be fixed from a phone. Prayers keep working meanwhile.
     displayMessage("WiFi Failed");
     delay(2000);
+    startConfigPortal();
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("Setup hotspot:");
+    lcd.setCursor(0, 1);
+    lcd.print(PORTAL_AP_NAME);
+    delay(4000);
   }
 
   // Sync time with NTP
@@ -75,6 +83,7 @@ void setup()
 
 void loop()
 {
+  handleConfigPortal();
   handleWifiLEDState();
   maintainWiFiConnection();
   handleTimeSync();

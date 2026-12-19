@@ -5,7 +5,7 @@
 #include "DFPlayerManager.h"
 #include "TimeManager.h"
 #include "config.h"
-#include "secrets.h" // ALADHAN_API_KEY (local, gitignored) - see secrets.example.h
+#include "CredentialStore.h"
 
 // Defaults used until the first successful fetch.
 String fajrTime = "05:48";
@@ -32,7 +32,7 @@ static String buildAladhanUrl(const String &dateDDMMYYYY)
 {
   return String("https://api.aladhan.com/v1/timingsByAddress/") + dateDDMMYYYY +
          "?address=" + PRAYER_LOCATION +
-         "&x7xapikey=" + ALADHAN_API_KEY +
+         "&x7xapikey=" + getAladhanApiKey() +
          "&method=" + String(PRAYER_METHOD) +
          "&shafaq=general&tune=" + PRAYER_TUNE +
          "&school=" + String(PRAYER_SCHOOL) +
