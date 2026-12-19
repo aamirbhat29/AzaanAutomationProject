@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1a7f5a">
+<title>Azaan control</title>
+<style>
+:root{--bg:#f3f5f4;--card:#fff;--text:#1d2421;--muted:#66706b;--line:#e3e8e5;--accent:#1a7f5a;--accent-soft:#e3f2ec;--danger:#c0392b;--warn:#b7791f}
+@media (prefers-color-scheme:dark){:root{--bg:#121614;--card:#1c2220;--text:#e7ece9;--muted:#9aa5a0;--line:#2c3431;--accent:#3fbf8a;--accent-soft:#1f3a30;--danger:#e5675a;--warn:#e0a84a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--accent);color:#fff;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+header h1{margin:0;font-size:1.15rem;font-weight:600}
+.pill{font-size:.8rem;padding:3px 10px;border-radius:99px;background:#ffffff33;white-space:nowrap}
+main{max-width:560px;margin:0 auto;padding:12px 16px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+.card h2{margin:0 0 10px;font-size:1rem;font-weight:600}
+.muted{color:var(--muted);font-size:.875rem}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.grow{flex:1;min-width:0}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.big{font-size:1.6rem;font-weight:650;letter-spacing:-.01em}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-top:10px}
+.grid div span{display:block}
+button{font:inherit;font-size:.95rem;padding:9px 14px;border-radius:8px;border:0;background:var(--accent);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}
+button.danger{background:transparent;color:var(--danger);border:1px solid var(--line)}
+button.icon{padding:6px 9px;min-width:36px}
+button:disabled{opacity:.45;cursor:default}
+input[type=text],input[type=password],select{font:inherit;width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+label.f{display:block;margin:8px 0 4px;font-size:.875rem;color:var(--muted)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+table{width:100%;border-collapse:collapse}
+th{font-size:.75rem;font-weight:600;color:var(--muted);text-align:left;padding:4px 0}
+td{padding:7px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+td.n{font-weight:600}
+tr.next td{color:var(--accent)}
+.sw{position:relative;display:inline-block;width:44px;height:26px;flex:none}
+.sw input{opacity:0;width:0;height:0}
+.sw span{position:absolute;inset:0;background:var(--line);border-radius:99px;transition:.15s}
+.sw span:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s;box-shadow:0 1px 2px #0003}
+.sw input:checked+span{background:var(--accent)}
+.sw input:checked+span:before{transform:translateX(18px)}
+.tag{font-size:.72rem;padding:1px 7px;border-radius:99px;background:var(--accent-soft);color:var(--accent);margin-left:6px;vertical-align:1px}
+.net{display:flex;align-items:center;gap:6px;padding:8px 0;border-top:1px solid var(--line)}
+.net:first-child{border-top:0}
+.scan{display:block;width:100%;text-align:left;background:var(--bg);color:var(--text);border:1px solid var(--line);margin:4px 0}
+#connect{text-align:center;padding:24px 16px}
+#connect p{margin:6px 0 16px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:8px;font-size:.9rem;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;z-index:10}
+#toast.show{opacity:1}
+#toast.err{background:var(--danger)}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>&#x1F54C; Azaan</h1><span class="pill" id="conn">Not connected</span></header>
+<main>
+
+<section class="card" id="connect">
+  <h2>Connect to your Azaan device</h2>
+  <p class="muted" id="connectHelp">Turn on Bluetooth, stand near the device and tap Connect. The first time, Android asks for the 6-digit pairing PIN.</p>
+  <button id="btnBle">Connect via Bluetooth</button>
+  <p class="muted hidden" id="noBle">Bluetooth isn't available in this browser. Use Chrome on Android or a computer, or open <b>http://azaan.local</b> on the same WiFi as the device.</p>
+</section>
+
+<div id="app" class="hidden">
+
+<section class="card">
+  <div class="muted">Next prayer</div>
+  <div class="big" id="nextPrayer">&ndash;</div>
+  <div class="grid">
+    <div><span class="muted">Time</span><span id="nowTime">&ndash;</span></div>
+    <div><span class="muted">Temperature</span><span id="temp">&ndash;</span></div>
+    <div><span class="muted">WiFi</span><span id="wifi" class="ell">&ndash;</span></div>
+    <div><span class="muted">Prayer times updated</span><span id="lastFetch">&ndash;</span></div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Prayer times</h2>
+  <table>
+    <thead><tr><th>Prayer</th><th>Today</th><th>Tomorrow</th><th style="text-align:right">Azaan</th></tr></thead>
+    <tbody id="prayers"></tbody>
+  </table>
+  <p class="muted">Switch off an Azaan to mute it (it stays on the display).</p>
+</section>
+
+<section class="card">
+  <h2>Sound</h2>
+  <label class="f" for="vol">Volume: <b id="volVal">&ndash;</b> / 30</label>
+  <input type="range" id="vol" min="0" max="30">
+  <label class="f" for="track">Test a track</label>
+  <select id="track"></select>
+  <div class="btns"><button id="btnPlay">&#x25B6; Play</button><button class="ghost" id="btnStop">&#x25A0; Stop</button></div>
+</section>
+
+<section class="card">
+  <div class="row">
+    <div class="grow"><h2 style="margin:0">Ramadan mode</h2>
+      <div class="muted">Suhoor alarm before Fajr, and the Iftar track at Maghrib before the Azaan.</div></div>
+    <label class="sw"><input type="checkbox" id="ramadan"><span></span></label>
+  </div>
+</section>
+
+<section class="card">
+  <h2>WiFi networks</h2>
+  <p class="muted" style="margin-top:0">The device uses the first network in this list that it can reach. Use the arrows to change the order, or <b>Use</b> to switch to a network now.</p>
+  <div id="nets"></div>
+  <div class="btns"><button class="ghost" id="btnScan">Find networks</button></div>
+  <div id="scanList"></div>
+  <label class="f" for="ssid">Network name</label>
+  <input type="text" id="ssid" maxlength="32" autocomplete="off" autocapitalize="off">
+  <label class="f" for="pw">Password</label>
+  <input type="password" id="pw" maxlength="64" autocomplete="new-password">
+  <div class="btns"><button id="btnAdd">Save network</button></div>
+</section>
+
+<section class="card">
+  <h2>Advanced</h2>
+  <label class="f" for="apikey">Aladhan API key <span class="muted" id="keyState"></span></label>
+  <input type="text" id="apikey" maxlength="64" placeholder="Leave empty to use the built-in key" autocomplete="off" autocapitalize="off">
+  <div class="btns"><button class="ghost" id="btnKey">Save key</button><button class="danger" id="btnRestart">Restart device</button></div>
+  <p class="muted" id="devInfo"></p>
+</section>
+
+</div>
+</main>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const SVC = "fc35a1e8-5e8d-454d-a026-2584abc63651";
+const RPC = "0b4e1ae1-831e-436b-8f46-4c8d26120a67";
+const $ = (id) => document.getElementById(id);
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+// ---------- Transports: WiFi (page served by the device) or Bluetooth ----------
+let transport = null; // {name, call(obj) -> Promise<json>}
+
+function wifiTransport() {
+  return {
+    name: "WiFi",
+    async call(obj) {
+      const r = await fetch("/api", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(obj)});
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }
+  };
+}
+
+function bleTransport(ch, device) {
+  let buf = "", waiting = null, chain = Promise.resolve();
+  ch.addEventListener("characteristicvaluechanged", (e) => {
+    buf += dec.decode(e.target.value);
+    const nl = buf.indexOf("\n");
+    if (nl >= 0 && waiting) {
+      const text = buf.slice(0, nl); buf = buf.slice(nl + 1);
+      const w = waiting; waiting = null;
+      try { w.resolve(JSON.parse(text)); } catch (err) { w.reject(err); }
+    }
+  });
+  const send = async (obj, timeoutMs) => {
+    buf = "";
+    const data = enc.encode(JSON.stringify(obj) + "\n");
+    const reply = new Promise((resolve, reject) => {
+      waiting = {resolve, reject};
+      setTimeout(() => { if (waiting) { waiting = null; reject(new Error("No reply from device")); } }, timeoutMs);
+    });
+    for (let i = 0; i < data.length; i += 180) {
+      await ch.writeValueWithResponse(data.slice(i, i + 180));
+    }
+    return reply;
+  };
+  return {
+    name: "Bluetooth", device,
+    call(obj) { // one request at a time
+      const p = chain.then(() => send(obj, obj.cmd === "networks.scan" ? 20000 : 10000));
+      chain = p.catch(() => {});
+      return p;
+    }
+  };
+}
+
+async function connectBle() {
+  try {
+    $("btnBle").disabled = true;
+    setConn("Connecting…");
+    const device = await navigator.bluetooth.requestDevice({filters: [{services: [SVC]}]});
+    device.addEventListener("gattserverdisconnected", () => {
+      transport = null; stopPolling(); setConn("Disconnected");
+      $("app").classList.add("hidden"); $("connect").classList.remove("hidden");
+      $("btnBle").textContent = "Reconnect"; $("btnBle").disabled = false;
+    });
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SVC);
+    const ch = await svc.getCharacteristic(RPC);
+    await ch.startNotifications();
+    transport = bleTransport(ch, device);
+    toast("Connected. If Android asks for a PIN, enter the pairing PIN.");
+    await start();
+  } catch (e) {
+    setConn("Not connected");
+    if (e && e.name !== "NotFoundError") toast("Bluetooth: " + e.message, true); // NotFoundError = user cancelled
+  } finally {
+    $("btnBle").disabled = false;
+  }
+}
+
+// ---------- Helpers ----------
+function setConn(t) { $("conn").textContent = t; }
+let toastTimer;
+function toast(msg, err) {
+  const t = $("toast"); t.textContent = msg; t.className = "show" + (err ? " err" : "");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.className = ""), 3500);
+}
+async function api(cmd, args) {
+  if (!transport) throw new Error("Not connected");
+  const res = await transport.call(Object.assign({cmd}, args || {}));
+  if (!res.ok) throw new Error(res.error || "Failed");
+  return res;
+}
+async function act(cmd, args, okMsg) {
+  try { const r = await api(cmd, args); if (okMsg) toast(okMsg); return r; }
+  catch (e) { toast(e.message, true); throw e; }
+}
+function to12h(hhmm) {
+  if (!hhmm || hhmm.length < 5) return "–";
+  let h = +hhmm.slice(0, 2); const m = hhmm.slice(3, 5);
+  const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12;
+  return h + ":" + m + " " + ap;
+}
+function el(tag, props, children) {
+  const e = document.createElement(tag);
+  Object.assign(e, props || {});
+  (children || []).forEach((c) => e.append(c));
+  return e;
+}
+function signalText(rssi) {
+  if (!rssi) return "";
+  return rssi >= -60 ? "strong" : rssi >= -70 ? "good" : rssi >= -80 ? "fair" : "weak";
+}
+
+// ---------- Rendering ----------
+let editingVolume = false;
+function renderStatus(s) {
+  const n = s.prayers.next;
+  $("nextPrayer").textContent = n.name + " " + to12h(n.time) + (n.tomorrow ? " (tomorrow)" : "");
+  $("nowTime").textContent = to12h(s.device.time.slice(0, 5)) + (s.device.timeSynced ? "" : " (RTC)");
+  $("temp").textContent = s.sensor.valid ? s.sensor.tempC + "°C · " + s.sensor.humidity + "%" : "–";
+  $("wifi").textContent = s.wifi.ssid ? s.wifi.ssid + " (" + signalText(s.wifi.rssi) + ")" : (s.wifi.hotspot ? "Setup hotspot" : s.wifi.state);
+  $("lastFetch").textContent = s.prayers.lastFetch;
+
+  const tb = $("prayers"); tb.replaceChildren();
+  s.prayers.list.forEach((p, i) => {
+    const cb = el("input", {type: "checkbox", checked: p.on});
+    cb.addEventListener("change", () => act("prayers.set", {index: i, on: cb.checked}, p.name + " Azaan " + (cb.checked ? "on" : "off")).catch(() => (cb.checked = !cb.checked)));
+    const sw = el("label", {className: "sw"}, [cb, el("span")]);
+    const tr = el("tr", {className: !n.tomorrow && n.name === p.name ? "next" : ""}, [
+      el("td", {className: "n", textContent: p.name}),
+      el("td", {textContent: to12h(p.today)}),
+      el("td", {textContent: p.tomorrow ? to12h(p.tomorrow) : "–"}),
+      el("td", {style: "text-align:right"}, [sw])
+    ]);
+    tb.append(tr);
+  });
+
+  if (!editingVolume) { $("vol").value = s.settings.volume; $("volVal").textContent = s.settings.volume; }
+  $("ramadan").checked = s.settings.ramadan;
+  if (!$("track").options.length) {
+    s.settings.tracks.forEach((t, i) => $("track").append(el("option", {value: i + 1, textContent: (i + 1) + ". " + t})));
+    $("track").value = 2;
+  }
+  $("keyState").textContent = s.settings.customApiKey ? "(custom key saved)" : "(using built-in key)";
+  const up = s.device.uptimeSec, d = Math.floor(up / 86400), h = Math.floor(up % 86400 / 3600), m = Math.floor(up % 3600 / 60);
+  $("devInfo").textContent = "Firmware " + s.device.firmware + " · up " + (d ? d + "d " : "") + h + "h " + m + "m · connected via " + transport.name +
+    (s.wifi.ip ? " · IP " + s.wifi.ip : "");
+}
+
+function renderNetworks(r) {
+  const box = $("nets"); box.replaceChildren();
+  if (!r.networks.length) box.append(el("p", {className: "muted", textContent: "No networks saved yet."}));
+  r.networks.forEach((n, i) => {
+    const name = el("div", {className: "grow ell"}, [n.ssid]);
+    if (i === 0) name.append(el("span", {className: "tag", textContent: "preferred"}));
+    if (n.connected) name.append(el("span", {className: "tag", textContent: "connected"}));
+    const up = el("button", {className: "ghost icon", textContent: "↑", disabled: i === 0, title: "Move up"});
+    const down = el("button", {className: "ghost icon", textContent: "↓", disabled: i === r.networks.length - 1, title: "Move down"});
+    const use = el("button", {className: "ghost", textContent: "Use", disabled: n.connected && i === 0});
+    const del = el("button", {className: "danger icon", textContent: "✕", title: "Remove"});
+    up.onclick = () => act("networks.move", {ssid: n.ssid, delta: -1}).then(renderNetworks);
+    down.onclick = () => act("networks.move", {ssid: n.ssid, delta: 1}).then(renderNetworks);
+    use.onclick = () => act("networks.prefer", {ssid: n.ssid}, "Switching to " + n.ssid + "…").then(renderNetworks);
+    del.onclick = () => { if (confirm("Remove " + n.ssid + "?")) act("networks.remove", {ssid: n.ssid}, "Removed").then(renderNetworks); };
+    box.append(el("div", {className: "net"}, [name, up, down, use, del]));
+  });
+}
+
+async function refresh() {
+  try { renderStatus(await api("status")); }
+  catch (e) { /* transient; next poll retries */ }
+}
+let pollTimer = null;
+function startPolling() { stopPolling(); pollTimer = setInterval(() => { if (!document.hidden) refresh(); }, 5000); }
+function stopPolling() { if (pollTimer) clearInterval(pollTimer); pollTimer = null; }
+
+async function start() {
+  const s = await api("status"); // first call; over Bluetooth this triggers pairing
+  $("connect").classList.add("hidden"); $("app").classList.remove("hidden");
+  setConn("Connected · " + transport.name);
+  renderStatus(s);
+  renderNetworks(await api("networks.list"));
+  startPolling();
+}
+
+// ---------- Controls ----------
+let volTimer;
+$("vol").addEventListener("input", () => {
+  editingVolume = true; $("volVal").textContent = $("vol").value;
+  clearTimeout(volTimer);
+  volTimer = setTimeout(() => act("volume.set", {level: +$("vol").value}).finally(() => (editingVolume = false)), 350);
+});
+$("btnPlay").onclick = () => act("audio.play", {track: +$("track").value}, "Playing");
+$("btnStop").onclick = () => act("audio.stop", null, "Stopped");
+$("ramadan").addEventListener("change", (e) =>
+  act("ramadan.set", {on: e.target.checked}, "Ramadan mode " + (e.target.checked ? "on" : "off")).catch(() => (e.target.checked = !e.target.checked)));
+$("btnScan").onclick = async () => {
+  $("btnScan").disabled = true; $("btnScan").textContent = "Searching…";
+  try {
+    const r = await act("networks.scan");
+    const box = $("scanList"); box.replaceChildren();
+    if (!r.visible.length) box.append(el("p", {className: "muted", textContent: "No networks found."}));
+    r.visible.forEach((v) => {
+      const b = el("button", {className: "scan"}, [v.ssid + "  ", el("span", {className: "muted", textContent: signalText(v.rssi) + (v.saved ? " · saved" : "") + (v.secure ? "" : " · open")})]);
+      b.onclick = () => { $("ssid").value = v.ssid; $("pw").focus(); };
+      box.append(b);
+    });
+  } catch (e) { /* toast shown */ }
+  $("btnScan").disabled = false; $("btnScan").textContent = "Find networks";
+};
+$("btnAdd").onclick = () => {
+  const ssid = $("ssid").value.trim();
+  if (!ssid) return toast("Enter the network name", true);
+  act("networks.add", {ssid, password: $("pw").value}, "Saved " + ssid).then((r) => {
+    renderNetworks(r); $("pw").value = ""; $("ssid").value = ""; $("scanList").replaceChildren();
+  });
+};
+$("btnKey").onclick = () => act("apikey.set", {key: $("apikey").value.trim()}, "API key saved").then(() => { $("apikey").value = ""; refresh(); });
+$("btnRestart").onclick = () => { if (confirm("Restart the device now?")) act("system.restart", null, "Restarting…"); };
+$("btnBle").onclick = connectBle;
+
+// ---------- Startup ----------
+(function init() {
+  const servedByDevice = location.protocol === "http:" && location.hostname !== "" && location.hostname !== "localhost";
+  if (servedByDevice) {
+    transport = wifiTransport();
+    start().catch((e) => { setConn("Error"); toast(e.message, true); });
+    return;
+  }
+  if (!navigator.bluetooth) {
+    $("btnBle").classList.add("hidden"); $("connectHelp").classList.add("hidden"); $("noBle").classList.remove("hidden");
+  }
+})();
+</script>
+</body>
+</html>

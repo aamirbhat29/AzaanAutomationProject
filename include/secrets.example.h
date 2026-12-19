@@ -13,15 +13,19 @@ struct WiFiCredential
   const char *password;
 };
 
-// Built-in WiFi networks. Networks added later from the "Azaan-Setup" hotspot
-// are stored on the device and used as well. Use {"", ""} to have none built in.
+// Starting WiFi networks, in preference order (first = preferred). They are copied
+// to the device on first boot; after that, manage networks from the app.
+// Use {"", ""} to have none built in.
 static const WiFiCredential WIFI_NETWORKS[] = {
     {"YourHomeWiFi", "your-password"},
     {"YourBackupWiFi", "your-password"},
 };
 
-// Password for the "Azaan-Setup" hotspot (8+ characters).
+// Password for the "Azaan-Setup" hotspot (8+ characters). Also the login for http://azaan.local.
 static const char PORTAL_AP_PASSWORD[] = "change-me-123";
+
+// 6-digit PIN for pairing a phone over Bluetooth (asked once, the first time you connect).
+static const uint32_t BLE_PASSKEY = 123456;
 
 // Aladhan API key (sent as x7xapikey). Can also be changed from the hotspot.
 static const char ALADHAN_API_KEY[] = "your-aladhan-api-key";

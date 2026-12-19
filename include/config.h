@@ -2,6 +2,8 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
+#define FIRMWARE_VERSION "3.0.0"
+
 // ---------- Prayer time calculation (Aladhan API) ----------
 #define PRAYER_LOCATION "Srinagar%2C%20India" // URL-encoded address
 #define PRAYER_TIMEZONE "Asia/Kolkata"
@@ -20,6 +22,11 @@
 #define NTP_RETRY_INTERVAL_MS (10UL * 60UL * 1000UL)   // retry NTP every 10 min until synced
 #define NTP_RESYNC_INTERVAL_MS (24UL * 60UL * 60UL * 1000UL) // resync NTP daily once synced
 #define WIFI_RETRY_INTERVAL_MS (60UL * 1000UL)         // rescan WiFi networks every 60s while offline
+#define WIFI_CONNECT_TIMEOUT_MS 10000                  // give each network this long to connect
+#define WIFI_MIN_GOOD_RSSI (-80)                       // weaker preferred networks are tried only after stronger ones
+
+// ---------- Bluetooth ----------
+#define BLE_DEVICE_NAME "Azaan" // name shown when the app scans; PIN is BLE_PASSKEY in secrets.h
 
 // ---------- WiFi setup hotspot ----------
 #define PORTAL_AP_NAME "Azaan-Setup"                    // hotspot name (password is in secrets.h)

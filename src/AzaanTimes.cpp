@@ -21,7 +21,9 @@ static String todayFetchedFor = "";    // YYYY-MM-DD for which today's times wer
 static String tomorrowFetchedFor = ""; // YYYY-MM-DD (of *today*) for which tomorrow's times were fetched
 static unsigned long lastFetchAttempt = 0;
 
-static bool ramadanMode = false; // cached copy of the saved setting
+static bool ramadanMode = false;  // cached copy of the saved setting
+static uint8_t prayerMask = 0x1F; // bit i = prayer i enabled (cached)
+static String lastFetchStatus = "never";
 
 // ---------- Fetching ----------
 
@@ -119,6 +121,14 @@ void printPrayerTimes()
                   tomorrowValid ? tomorrowTimes[i].c_str() : "(not fetched)");
   }
   Serial.printf("  Ramadan mode: %s\n", ramadanMode ? "ON (Suhoor + Iftar)" : "OFF");
+  if (prayerMask != 0x1F)
+  {
+    Serial.print("  Muted:");
+    for (int i = 0; i < NUM_PRAYERS; i++)
+      if (!isPrayerEnabled(i))
+        Serial.printf(" %s", PRAYER_NAMES[i]);
+    Serial.println();
+  }
 }
 
 bool fetchPrayerTimes()
@@ -158,7 +168,10 @@ bool fetchPrayerTimes()
   }
 
   printPrayerTimes();
-  return todayFetchedFor == today;
+  bool ok = (todayFetchedFor == today);
+  lastFetchStatus = getCurrentDate() + " " + getCurrentTime().substring(0, 5) +
+                    (ok && tomorrowFetchedFor == today ? " ok" : (ok ? " partial" : " failed"));
+  return ok;
 }
 
 void handlePrayerTimesRefresh()
@@ -230,9 +243,32 @@ void getUpcomingPrayers(UpcomingPrayer out[NUM_PRAYERS])
 
 // ---------- Ramadan mode ----------
 
-void loadRamadanMode()
+void loadAzaanSettings()
 {
   ramadanMode = getSavedRamadanMode();
+  prayerMask = getSavedPrayerMask();
+}
+
+bool isPrayerEnabled(int index)
+{
+  return index >= 0 && index < NUM_PRAYERS && (prayerMask & (1 << index));
+}
+
+void setPrayerEnabled(int index, bool on)
+{
+  if (index < 0 || index >= NUM_PRAYERS)
+    return;
+  if (on)
+    prayerMask |= (1 << index);
+  else
+    prayerMask &= ~(1 << index);
+  savePrayerMask(prayerMask);
+  Serial.printf("%s Azaan %s\n", PRAYER_NAMES[index], on ? "ON" : "OFF");
+}
+
+String getLastFetchStatus()
+{
+  return lastFetchStatus;
 }
 
 bool isRamadanMode()
@@ -300,6 +336,11 @@ void checkAndTriggerAzaan()
   }
   enabled[EV_SUHOOR] = ramadanMode;
   enabled[EV_IFTAR] = ramadanMode;
+  enabled[EV_FAJR] = isPrayerEnabled(0);
+  enabled[EV_DHUHR] = isPrayerEnabled(1);
+  enabled[EV_ASR] = isPrayerEnabled(2);
+  enabled[EV_MAGHRIB] = isPrayerEnabled(3);
+  enabled[EV_ISHA] = isPrayerEnabled(4);
 
   bool markPlayed[NUM_EVENTS];
   int ev = selectEventToPlay(eventMin, enabled, played, NUM_EVENTS, nowMin, AZAAN_CATCHUP_MINUTES, markPlayed);

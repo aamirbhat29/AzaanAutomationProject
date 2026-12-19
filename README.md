@@ -9,12 +9,12 @@ and upcoming prayers on a 16x2 LCD.
 
 - Daily prayer times for a configurable location (default: Srinagar, method 3, Hanafi Asr)
 - Plays each Azaan once per day on a DFPlayer Mini
-- **Ramadan mode** (switch on the setup hotspot page): Suhoor alarm 50 min before Fajr; Iftar track at Maghrib, Maghrib Azaan 1 min later. Off by default; when off, only the five Azaans play.
+- **Ramadan mode** (switch in the app): Suhoor alarm 50 min before Fajr; Iftar track at Maghrib, Maghrib Azaan 1 min later. Off by default; when off, only the five Azaans play.
 - LCD bottom row rotates through the **next 5 prayers** every 3 s, continuing into tomorrow (→ today, ☾ moon icon = tomorrow)
 - If a prayer minute is missed (busy network, restart), it still plays up to 2 minutes late
 - Works offline from the RTC; retries WiFi, NTP and prayer-time fetches automatically
 - Connects to the strongest of several saved WiFi networks
-- **Settings page** on your phone (at `http://azaan.local`, or via the "Azaan-Setup" hotspot): volume, Ramadan mode, WiFi networks, API key, with no re-flashing
+- **Azaan app** on your phone over home WiFi, Bluetooth or the setup hotspot: status, per-prayer on/off, volume, Ramadan mode, preferred WiFi networks, API key
 
 ## Hardware & wiring
 
@@ -56,36 +56,47 @@ The DFPlayer plays tracks by their order on the SD card, so name them `0001.mp3`
    pio device monitor   # 115200 baud
    ```
 
-## Settings page (from your phone)
+## The Azaan app (control from your phone)
 
-One settings page controls **volume** (with a test button), **Ramadan mode**, **WiFi networks**
-and the **Aladhan API key**. There are two ways to reach it.
+One app page controls everything: **live status**, **prayer times** with a per-prayer
+**Azaan on/off** switch, **volume** and test playback, **Ramadan mode**, **WiFi networks**
+(including which one to prefer) and the **Aladhan API key**. The same page connects in
+three ways:
 
-### 1. On your home WiFi: `http://azaan.local`
-Your phone must be on the **same WiFi network as the device**.
-1. Open `http://azaan.local` in the phone's browser. If that doesn't load (some Android
-   phones), use the IP address the LCD shows for 3 seconds at startup, e.g. `http://192.168.1.8`.
-2. Log in with username `admin` and the hotspot password (`PORTAL_AP_PASSWORD` in `secrets.h`).
+| How | Where it works | Open |
+|---|---|---|
+| **Home WiFi** | Phone on the same WiFi as the device | `http://azaan.local`, or the IP the LCD shows at startup. Login: `admin` + hotspot password |
+| **Bluetooth** | Within ~10 m, no WiFi needed (Chrome on Android or a computer; not iPhone) | The GitHub Pages copy of the app (see below), then tap **Connect via Bluetooth**. The first time, Android asks for the PIN (`BLE_PASSKEY` in `secrets.h`) |
+| **Setup hotspot** | Anywhere, no WiFi needed | Join WiFi **Azaan-Setup** (hotspot password). The app opens by itself, or go to `http://192.168.4.1` |
 
-Volume and Ramadan mode take effect immediately; no restart needed.
+**When the hotspot opens:** automatically if no saved WiFi connects at startup (e.g. at a
+new place or after a router password change), or on demand by pressing **reset 3 times**
+during startup (LCD shows `Again for setup`, then `Opening setup...`). It closes after 10
+minutes of no use. Prayers keep playing the whole time.
 
-### 2. Through the "Azaan-Setup" hotspot (when WiFi isn't working)
-The hotspot opens:
-- **automatically** if the device can't join any WiFi at startup, e.g. after you change your router password;
-- **on demand**: press the **reset** button 3 times in a row, each time while the LCD is
-  still showing startup messages. On the 2nd press the LCD shows `Again for setup`,
-  and on the 3rd it shows `Opening setup...`.
-- or by holding the ESP32's **BOOT** button for 3 s (only if the case is open).
+**Preferred WiFi:** the device connects to the first network in the app's list that it can
+reach with a usable signal (above -80 dBm), not simply the strongest. Use the arrows to
+reorder, or **Use** to switch now. On first boot the list is filled from `secrets.h`;
+after that it's managed from the app.
 
-Then:
-1. The LCD bottom row shows `AP:Azaan-Setup`.
-2. On your phone, join WiFi **Azaan-Setup** using the hotspot password.
-3. The settings page opens by itself. If it doesn't, open `http://192.168.4.1`. No login is needed here.
-4. To change WiFi: tap your network, type its password, tap **Save network**, then **Finish & restart**.
+### Publishing the Bluetooth app (GitHub Pages, one-time)
+Browsers only allow Bluetooth on `https://` pages, so the app is also published from
+`docs/index.html`:
+1. On GitHub: repo **Settings → Pages → Build and deployment**: Source **Deploy from a
+   branch**, Branch **main**, folder **/docs**, **Save**.
+2. After a minute the app is at `https://<your-github-username>.github.io/AzaanAutomationProject/`.
+3. Open it in Chrome on Android, then menu **⋮ → Add to Home screen** to use it like an app.
 
-Prayers keep playing while the hotspot is open, and it closes itself after 10 minutes of
-no use. Settings are saved on the device and survive restarts and re-flashing. Saved WiFi
-networks are used alongside the built-in ones from `secrets.h`.
+The device serves the same file over WiFi (embedded at build time by
+`scripts/embed_web_ui.py`), so edit `docs/index.html` and re-flash to update both.
+
+### API
+The app talks to a small JSON API, the same over WiFi (`POST /api`) and Bluetooth. The
+commands are listed in `include/Api.h`. Example:
+```sh
+curl -u admin:PASSWORD -H 'Content-Type: application/json' \
+     -d '{"cmd":"status"}' http://azaan.local/api
+```
 
 ## How it works
 
@@ -96,8 +107,9 @@ networks are used alongside the built-in ones from `secrets.h`.
 
 ## Tests
 
-The scheduling logic (which prayer is next, when to play, catch-up, Ramadan) lives in
-`include/PrayerLogic.h` and has unit tests that run on your computer:
+The scheduling logic (which prayer is next, when to play, catch-up, Ramadan) and the WiFi
+network choice live in `include/PrayerLogic.h` and `include/WifiLogic.h`, with unit tests
+that run on your computer:
 ```sh
 pio test -e native
 ```
@@ -112,11 +124,14 @@ pio test -e native
 | `src/RCTManager.cpp` | DS3231 RTC on second I2C bus |
 | `src/DFPlayerManager.cpp` | Audio playback |
 | `src/LCDManager.cpp` | 16x2 display layout and rotation |
-| `src/WiFiManager.cpp` | Multi-network WiFi with non-blocking reconnect |
-| `src/ConfigPortal.cpp` | Settings page (azaan.local + "Azaan-Setup" hotspot), triple-reset detection |
-| `src/CredentialStore.cpp` | Settings saved in flash (NVS): WiFi, API key, Ramadan, volume |
+| `src/WiFiManager.cpp` | WiFi by preference order, non-blocking reconnect |
+| `src/Api.cpp` | JSON API used by the app (commands in `include/Api.h`) |
+| `src/BleManager.cpp` | Bluetooth (NimBLE) transport for the API, PIN pairing |
+| `src/ConfigPortal.cpp` | Web server (app + `/api`), azaan.local, "Azaan-Setup" hotspot, triple-reset detection |
+| `docs/index.html` | The app (served by the device and by GitHub Pages) |
+| `src/CredentialStore.cpp` | Settings saved in flash (NVS): WiFi list, API key, Ramadan, prayer switches, volume |
 | `src/DHT11Sensor.cpp` | Temperature/humidity |
 | `src/LEDManager.cpp` | Status LEDs |
-| `include/PrayerLogic.h` | Pure scheduling logic (unit-tested) |
+| `include/PrayerLogic.h`, `include/WifiLogic.h` | Pure scheduling / network-choice logic (unit-tested) |
 | `include/config.h` | All tunable settings |
 | `include/secrets.h` | Your credentials (local only) |

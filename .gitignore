@@ -6,3 +6,4 @@
 
 # Local secrets (WiFi passwords, API keys) - never commit
 include/secrets.h
+include/web_ui.h

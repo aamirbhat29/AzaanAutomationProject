@@ -26,9 +26,13 @@ void printPrayerTimes();
 // Next 5 prayers in order, continuing into tomorrow (for the LCD rotation).
 void getUpcomingPrayers(UpcomingPrayer out[NUM_PRAYERS]);
 
-// Ramadan mode: Suhoor alarm + Iftar track. Saved on the device.
-void loadRamadanMode(); // call once in setup()
-bool isRamadanMode();
+// Settings saved on the device. Call loadAzaanSettings() once in setup().
+void loadAzaanSettings();
+bool isRamadanMode(); // Suhoor alarm + Iftar track
 void setRamadanMode(bool on);
+bool isPrayerEnabled(int index); // per-prayer Azaan on/off (0=Fajr..4=Isha)
+void setPrayerEnabled(int index, bool on);
+
+String getLastFetchStatus(); // e.g. "2026-12-20 02:00 ok", or "never"
 
 #endif

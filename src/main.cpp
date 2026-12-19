@@ -10,6 +10,9 @@
 #include "LEDManager.h"
 #include "ConfigPortal.h"
 #include "config.h"
+#include "CredentialStore.h"
+#include "Api.h"
+#include "BleManager.h"
 
 unsigned long lastLCDUpdateTime = 0;
 unsigned long lastAzaanCheckTime = 0;
@@ -38,7 +41,8 @@ void setup()
   delay(1000);
 
   initializeRTC();
-  loadRamadanMode();
+  loadAzaanSettings();
+  ensureNetworksSeeded();
   beginLEDManager();
   initializeDHT();
 
@@ -88,6 +92,8 @@ void setup()
   }
   delay(1500);
 
+  setupBle();
+
   displayMessage("Audio Init...");
   setupDFPlayer();
   delay(1000);
@@ -109,6 +115,8 @@ void setup()
 void loop()
 {
   handleConfigPortal();
+  handleBle();
+  handleApiDeferred();
   handleWifiLEDState();
   maintainWiFiConnection();
   handleTimeSync();
