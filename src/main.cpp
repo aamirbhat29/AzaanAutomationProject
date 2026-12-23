@@ -1,62 +1,85 @@
 #include <Arduino.h>
+#include <WiFi.h>
 #include "WiFiManager.h"
 #include "AzaanTimes.h"
 #include "TimeManager.h"
 #include "LCDManager.h"
 #include "DFPlayerManager.h"
-#include "LocationManager.h"
 #include "RCTManager.h"
 #include "DHT11Sensor.h"
 #include "LEDManager.h"
-#include <WiFi.h>
+#include "ConfigPortal.h"
+#include "config.h"
+#include "CredentialStore.h"
+#include "Api.h"
+#include "BleManager.h"
 
-// Global Variables
 unsigned long lastLCDUpdateTime = 0;
 unsigned long lastAzaanCheckTime = 0;
-String currentTime = "";
 
 void setup()
 {
   Serial.begin(115200);
   Serial.println("\n\n=== ESP32 Azaan System Starting ===");
 
-  // Initialize the LCD
+  // Count quick restarts first, before anything slow (see ConfigPortal.h)
+  int quickRestarts = registerBootForQuickRestart();
+  bool openHotspot = quickRestarts >= QUICK_RESTARTS_FOR_HOTSPOT;
+
   initializeLCD();
   displayMessage("Welcome...");
+  if (openHotspot)
+  {
+    lcd.setCursor(0, 1);
+    lcd.print("Opening setup...");
+  }
+  else if (quickRestarts == QUICK_RESTARTS_FOR_HOTSPOT - 1)
+  {
+    lcd.setCursor(0, 1);
+    lcd.print("Again for setup"); // hint: one more quick reset opens the hotspot (16-char LCD)
+  }
   delay(1000);
 
-  // Initialize RTC
   initializeRTC();
-
-  // Initialize LED Manager
+  loadAzaanSettings();
+  ensureNetworksSeeded();
   beginLEDManager();
-
-  // Initialize DHT11 sensor
   initializeDHT();
 
   // Connect to Wi-Fi
   displayMessage("WiFi...");
-  setupWiFi();
+  bool wifiOk = setupWiFi();
+  startSettingsServer(); // http://azaan.local on the home WiFi
 
-  // Display connected WiFi SSID
-  if (WiFi.status() == WL_CONNECTED)
+  if (wifiOk)
   {
-    String ssid = WiFi.SSID();
-    displayMessage("WiFi: " + ssid);
-    Serial.print("Connected to: ");
-    Serial.println(ssid);
-    delay(3000); // Show WiFi name for 3 seconds
+    // Show WiFi name and the settings page address (for phones that don't support .local)
+    displayMessage("WiFi: " + WiFi.SSID());
+    lcd.setCursor(0, 1);
+    lcd.print(WiFi.localIP().toString());
+    delay(3000);
   }
-  else
+
+  if (!wifiOk || openHotspot)
   {
-    displayMessage("WiFi Failed");
-    delay(2000);
+    // Open the setup hotspot so WiFi can be fixed from a phone. Prayers keep working meanwhile.
+    if (!wifiOk)
+    {
+      displayMessage("WiFi Failed");
+      delay(2000);
+    }
+    startConfigPortal();
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("Setup hotspot:");
+    lcd.setCursor(0, 1);
+    lcd.print(PORTAL_AP_NAME);
+    delay(4000);
   }
 
   // Sync time with NTP
   displayMessage("Time Sync...");
   syncTimeWithMultipleServers();
-
   if (timeSynced)
   {
     displayMessage("Time Synced!");
@@ -69,25 +92,21 @@ void setup()
   }
   delay(1500);
 
-  // Initialize DFPlayer
+  setupBle();
+
   displayMessage("Audio Init...");
   setupDFPlayer();
   delay(1000);
 
-  // Fetch prayer times on boot
+  // Fetch prayer times on boot (retried from loop() if this fails)
   displayMessage("Get Prayers...");
   Serial.println("\n=== Fetching Prayer Times on Boot ===");
-  fetchPrayerTimes();
+  if (!fetchPrayerTimes())
+  {
+    Serial.println("⚠ Boot fetch failed - using default times, will retry every few minutes");
+  }
   delay(2000);
 
-  // Initialize prayer name/time for display
-  checkAndTriggerAzaan();
-  Serial.print("Next prayer: ");
-  Serial.print(prayerName);
-  Serial.print(" at ");
-  Serial.println(currentPrayerTimeToDisplay);
-
-  // Clear LCD for main display
   lcd.clear();
   Serial.println("=== Setup Complete ===");
   Serial.println("Entering main loop...\n");
@@ -95,14 +114,13 @@ void setup()
 
 void loop()
 {
-  // WiFi LED state control
+  handleConfigPortal();
+  handleBle();
+  handleApiDeferred();
   handleWifiLEDState();
-
-  // Maintain WiFi connection
   maintainWiFiConnection();
-
-  // Periodic time sync
   handleTimeSync();
+  handlePrayerTimesRefresh();
 
   unsigned long currentMillis = millis();
 
@@ -110,9 +128,7 @@ void loop()
   if (currentMillis - lastLCDUpdateTime >= 1000)
   {
     lastLCDUpdateTime = currentMillis;
-
-    currentTime = getCurrentTime();
-    displayTime(currentTime);
+    displayTime(getCurrentTime());
     displayDHT11Data();
   }
 

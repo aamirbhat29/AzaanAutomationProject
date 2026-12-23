@@ -11,6 +11,7 @@ extern LiquidCrystal_I2C lcd;
 void initializeLCD();
 void displayMessage(String message);
 void displayTime(String currentTime);
-void updateDHTValues(float temp, float hum); // New function for DHT integration
+void updateDHTValues(float temp, float hum); // store latest DHT reading for row 1
+void clearDHTValues();                       // show "--" until the sensor recovers
 
 #endif // LCDMANAGER_H
