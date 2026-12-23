@@ -14,6 +14,11 @@ static NimBLECharacteristic *rpcChar = nullptr;
 static volatile bool connected = false;
 static volatile uint16_t connHandle = 0;
 
+// Pairing: the PIN is shown on the LCD while a phone/computer is pairing.
+static volatile bool pairing = false;
+static volatile unsigned long pairingStarted = 0;
+static const unsigned long PAIRING_SHOW_MS = 60000; // stop showing the PIN after 60 s
+
 // Requests arrive on the NimBLE task; they are handed to loop() through this buffer.
 static portMUX_TYPE rxMux = portMUX_INITIALIZER_UNLOCKED;
 static std::string rxBuffer;
@@ -36,17 +41,24 @@ class ServerCallbacks : public NimBLEServerCallbacks
   void onDisconnect(NimBLEServer *s) override
   {
     connected = false;
+    pairing = false;
     Serial.println("Bluetooth: app disconnected");
     NimBLEDevice::startAdvertising();
   }
 
+  // Called when a new phone/computer starts pairing: it must enter this PIN,
+  // which we show on the LCD (see isBlePairing()).
   uint32_t onPassKeyRequest() override
   {
+    pairingStarted = millis();
+    pairing = true;
+    Serial.println("Bluetooth: pairing requested - PIN shown on LCD");
     return BLE_PASSKEY;
   }
 
   void onAuthenticationComplete(ble_gap_conn_desc *desc) override
   {
+    pairing = false;
     if (!desc->sec_state.encrypted)
     {
       Serial.println("Bluetooth: pairing failed - disconnecting");
@@ -92,7 +104,8 @@ void setupBle()
 #if BLE_REQUIRE_PAIRING
   NimBLEDevice::setSecurityAuth(true, true, true); // bonding, MITM protection, secure connections
   NimBLEDevice::setSecurityIOCap(BLE_HS_IO_DISPLAY_ONLY);
-  NimBLEDevice::setSecurityPasskey(BLE_PASSKEY);
+  // No setSecurityPasskey(): leaving the library default makes NimBLE ask
+  // onPassKeyRequest() for the PIN, which is how we know pairing has started.
   const uint32_t writeProps = NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_ENC | NIMBLE_PROPERTY::WRITE_AUTHEN;
 #else
   const uint32_t writeProps = NIMBLE_PROPERTY::WRITE;
@@ -156,4 +169,16 @@ void handleBle()
 bool isBleConnected()
 {
   return connected;
+}
+
+bool isBlePairing()
+{
+  if (pairing && millis() - pairingStarted >= PAIRING_SHOW_MS)
+    pairing = false;
+  return pairing;
+}
+
+uint32_t getBlePin()
+{
+  return BLE_PASSKEY;
 }

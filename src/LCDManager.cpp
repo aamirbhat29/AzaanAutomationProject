@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include "AzaanTimes.h"
 #include "ConfigPortal.h"
+#include "BleManager.h"
 #include "config.h"
 
 LiquidCrystal_I2C lcd(0x27, 16, 2);
@@ -136,7 +137,15 @@ void updateRow1(String currentTime)
 // Today's prayers are marked with an arrow, tomorrow's with a moon icon.
 void updateRow2()
 {
+  // Bluetooth pairing: show the PIN right away and keep it up until pairing ends
+  static bool showingPin = false;
+  bool blePairing = isBlePairing();
   unsigned long currentMillis = millis();
+  if (blePairing != showingPin)
+  {
+    showingPin = blePairing;
+    lastRow2Update = currentMillis - LCD_PRAYER_ROTATE_MS; // redraw now
+  }
   if (currentMillis - lastRow2Update < LCD_PRAYER_ROTATE_MS)
   {
     return;
@@ -146,7 +155,14 @@ void updateRow2()
   String text;
   uint8_t marker;
 
-  if (isConfigPortalActive())
+  if (blePairing)
+  {
+    char pin[17];
+    snprintf(pin, sizeof(pin), "BT PIN: %06lu", (unsigned long)getBlePin());
+    marker = ' ';
+    text = pin;
+  }
+  else if (isConfigPortalActive())
   {
     // Setup hotspot open: show its name instead of prayers
     marker = ' ';
