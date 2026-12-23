@@ -1,7 +1,7 @@
 // Api - JSON command API shared by the WiFi (HTTP POST /api) and Bluetooth transports.
 //
-// Request:  {"cmd": "<name>", ...arguments}
-// Response: {"ok": true, ...} or {"ok": false, "error": "<message>"}
+// Request:  {"cmd": "<name>", "id": <optional number>, ...arguments}
+// Response: {"ok": true, ...} or {"ok": false, "error": "<message>"}; "id" is echoed back
 //
 // Commands:
 //   status                         device, WiFi, sensor, prayer times, settings

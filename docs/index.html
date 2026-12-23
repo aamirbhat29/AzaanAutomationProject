@@ -144,6 +144,7 @@ let transport = null; // {name, call(obj) -> Promise<json>}
 function wifiTransport() {
   return {
     name: "WiFi",
+    busy: () => false,
     async call(obj) {
       const r = await fetch("/api", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(obj)});
       if (!r.ok) throw new Error("HTTP " + r.status);
@@ -153,34 +154,44 @@ function wifiTransport() {
 }
 
 function bleTransport(ch, device) {
-  let buf = "", waiting = null, chain = Promise.resolve();
+  // Requests carry an id that the device echoes back, so a late reply can never be
+  // mistaken for the answer to a newer request. One request is sent at a time.
+  let buf = "", nextId = 1, inFlight = 0, chain = Promise.resolve();
+  const pending = new Map(); // id -> {resolve, reject, timer}
   ch.addEventListener("characteristicvaluechanged", (e) => {
     buf += dec.decode(e.target.value);
-    const nl = buf.indexOf("\n");
-    if (nl >= 0 && waiting) {
-      const text = buf.slice(0, nl); buf = buf.slice(nl + 1);
-      const w = waiting; waiting = null;
-      try { w.resolve(JSON.parse(text)); } catch (err) { w.reject(err); }
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
+      let msg; try { msg = JSON.parse(line); } catch (err) { continue; } // corrupt line: ignore
+      const p = pending.get(msg.id);
+      if (!p) continue; // reply to a request we already gave up on
+      pending.delete(msg.id); clearTimeout(p.timer); p.resolve(msg);
     }
   });
   const send = async (obj, timeoutMs) => {
-    buf = "";
-    const data = enc.encode(JSON.stringify(obj) + "\n");
+    const id = nextId++;
     const reply = new Promise((resolve, reject) => {
-      waiting = {resolve, reject};
-      setTimeout(() => { if (waiting) { waiting = null; reject(new Error("No reply from device")); } }, timeoutMs);
+      const timer = setTimeout(() => { pending.delete(id); buf = ""; reject(new Error("No reply from device")); }, timeoutMs);
+      pending.set(id, {resolve, reject, timer});
     });
-    for (let i = 0; i < data.length; i += 180) {
-      await ch.writeValueWithResponse(data.slice(i, i + 180));
+    const data = enc.encode(JSON.stringify(Object.assign({id}, obj)) + "\n");
+    try {
+      for (let i = 0; i < data.length; i += 180) await ch.writeValueWithResponse(data.slice(i, i + 180));
+    } catch (err) {
+      const p = pending.get(id); if (p) { clearTimeout(p.timer); pending.delete(id); }
+      throw err;
     }
     return reply;
   };
   return {
     name: "Bluetooth", device,
-    call(obj) { // one request at a time
-      const p = chain.then(() => send(obj, obj.cmd === "networks.scan" ? 20000 : 10000));
+    busy: () => inFlight > 0,
+    call(obj) {
+      inFlight++;
+      const p = chain.then(() => send(obj, obj.cmd === "networks.scan" ? 20000 : 8000));
       chain = p.catch(() => {});
-      return p;
+      return p.finally(() => inFlight--);
     }
   };
 }
@@ -299,9 +310,15 @@ function renderNetworks(r) {
   });
 }
 
+let refreshing = false;
 async function refresh() {
+  // Skip the automatic refresh while something else is still running, so taps
+  // (Play, switches) never queue up behind a pile of status requests.
+  if (refreshing || (transport && transport.busy && transport.busy())) return;
+  refreshing = true;
   try { renderStatus(await api("status")); }
   catch (e) { /* transient; next poll retries */ }
+  finally { refreshing = false; }
 }
 let pollTimer = null;
 function startPolling() { stopPolling(); pollTimer = setInterval(() => { if (!document.hidden) refresh(); }, 5000); }

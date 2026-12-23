@@ -27,6 +27,7 @@
 
 // ---------- Bluetooth ----------
 #define BLE_DEVICE_NAME "Azaan" // name shown when the app scans; PIN is BLE_PASSKEY in secrets.h
+#define BLE_NOTIFY_CHUNK_MAX 240 // reply packet size; fits one stack buffer each
 
 // ---------- WiFi setup hotspot ----------
 #define PORTAL_AP_NAME "Azaan-Setup"                    // hotspot name (password is in secrets.h)

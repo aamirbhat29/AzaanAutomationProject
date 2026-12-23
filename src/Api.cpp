@@ -257,6 +257,10 @@ String handleApiRequest(const String &requestJson)
     }
   }
 
+  // Echo the request id so the app can match replies to requests
+  if (!req["id"].isNull())
+    res["id"] = req["id"];
+
   String out;
   serializeJson(res, out);
   return out;
